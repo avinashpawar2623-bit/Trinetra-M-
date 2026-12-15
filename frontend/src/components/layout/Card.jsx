@@ -1,18 +1,11 @@
-import { useTilt } from '../../hooks/useTilt';
-
 /**
- * Glass panel surface. `tilt` adds the pointer-driven 3D tilt + highlight;
- * keep it off for panels with drag interactions (3D orbit) or pixel-aligned
- * overlays (camera bounding boxes). `alert` adds the red danger glow.
+ * Flat panel wrapper kept for backward compatibility.
+ * Tilt, glassmorphism, and shadow depth have been removed.
  */
-export default function Card({ as: Tag = 'section', tilt = false, alert = false, className = '', children, ...rest }) {
-  const { ref, active, handlers } = useTilt(tilt);
-
+export default function Card({ as: Tag = 'section', alert = false, className = '', children, ...rest }) {
   return (
     <Tag
-      ref={ref}
-      className={`card ${alert ? 'card-alert' : ''} ${active ? 'tilt tilt-glare' : ''} ${className}`}
-      {...handlers}
+      className={`card p-3 ${alert ? 'card-alert' : ''} ${className}`}
       {...rest}
     >
       {children}

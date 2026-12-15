@@ -1,681 +1,302 @@
 @import 'tailwindcss';
 
-@theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+:root,
+:root[data-theme='dark'] {
+  --bg: #0A0C0E;
+  --panel: #101418;
+  --panel-2: #151A20;
+  --line: #232B33;
+  --axis-line: #33404D;
+  --grid-line: #181E24;
+  --text: #D5DCE3;
+  --muted: #7B8794;
+  --accent: #4FB3D9;
+  --ok: #3FBF7F;
+  --warn: #E0A030;
+  --danger: #E5534B;
+  --alert-bg: #241012;
+  --alert-text: #F5C2BF;
+  --warn-bg: #221A0E;
+  --warn-text: #E6C587;
+  --viewport-bg: #050708;
+  --dot-grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='1' cy='1' r='0.8' fill='%23D5DCE3' fill-opacity='0.025'/%3E%3C/svg%3E");
+}
 
-  --animate-glow: glow 1.6s ease-in-out infinite;
-  @keyframes glow {
-    0%, 100% { box-shadow: 0 0 6px -1px rgb(239 68 68 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.08); }
-    50% { box-shadow: 0 0 22px 1px rgb(239 68 68 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.12); }
+:root[data-theme='light'] {
+  --bg: #F2F4F7;
+  --panel: #FFFFFF;
+  --panel-2: #E9EEF3;
+  --line: #CBD3DC;
+  --axis-line: #94A3B8;
+  --grid-line: #E2E8F0;
+  --text: #11161C;
+  --muted: #52606D;
+  --accent: #0B749E;
+  --ok: #177B4A;
+  --warn: #A36100;
+  --danger: #C22F28;
+  --alert-bg: #FDF2F2;
+  --alert-text: #7F1D1D;
+  --warn-bg: #FEF8EC;
+  --warn-text: #784500;
+  --viewport-bg: #11161C;
+  --dot-grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='1' cy='1' r='0.8' fill='%2311161C' fill-opacity='0.028'/%3E%3C/svg%3E");
+}
+
+@theme {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  /* Faint < 3% opacity dotted reference grid */
+  body {
+    background-image: var(--dot-grid);
+    background-repeat: repeat;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  input,
+  select {
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
   }
 }
 
-/* Glass "depth" surface used by every dashboard panel. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat engineered panel primitive */
 @utility card {
   position: relative;
-  border-radius: 0.875rem;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  background: linear-gradient(160deg, rgb(30 41 59 / 0.72), rgb(15 23 42 / 0.6));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  padding: 1rem;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.07),
-    0 1px 2px rgb(0 0 0 / 0.4),
-    0 12px 32px -8px rgb(0 0 0 / 0.65),
-    0 30px 60px -30px rgb(16 185 129 / 0.14);
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background-color: var(--panel);
+  padding: 0;
 }
 
 @utility card-alert {
-  border-color: rgb(239 68 68 / 0.55);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.07),
-    0 0 0 1px rgb(239 68 68 / 0.25),
-    0 0 36px -6px rgb(239 68 68 / 0.55),
-    0 12px 32px -8px rgb(0 0 0 / 0.65);
+  border-color: var(--line);
+  border-left: 2px solid var(--danger);
 }
 
-/* Pointer-driven tilt; --rx/--ry/--mx/--my are set by useTilt(). */
-@utility tilt {
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 180ms ease-out;
-  will-change: transform;
+/* Corner crosshair ticks for camera and map viewports */
+.crosshair-frame {
+  position: relative;
+}
+.crosshair-tick {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 15;
+}
+.crosshair-tl {
+  top: 4px;
+  left: 4px;
+  border-top: 1px solid var(--accent);
+  border-left: 1px solid var(--accent);
+  opacity: 0.7;
+}
+.crosshair-tr {
+  top: 4px;
+  right: 4px;
+  border-top: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  opacity: 0.7;
+}
+.crosshair-bl {
+  bottom: 4px;
+  left: 4px;
+  border-bottom: 1px solid var(--accent);
+  border-left: 1px solid var(--accent);
+  opacity: 0.7;
+}
+.crosshair-br {
+  bottom: 4px;
+  right: 4px;
+  border-bottom: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  opacity: 0.7;
 }
 
+/* ── Telemetry Cockpit & Controls ─────────────────────────────────────────── */
 @layer components {
-  /* Moving specular highlight that follows the pointer on tilted cards. */
-  .tilt-glare::after {
-    content: '';
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: radial-gradient(
-      circle at var(--mx, 50%) var(--my, 0%),
-      rgb(255 255 255 / 0.09),
-      transparent 55%
-    );
-    opacity: var(--glare, 0);
-    transition: opacity 200ms ease-out;
+  .cockpit-grid {
+    display: grid;
+    gap: 12px;
+    align-items: start;
+  }
+  @media (min-width: 1024px) {
+    .cockpit-grid {
+      grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr);
+    }
+    .cockpit-stage {
+      position: sticky;
+      top: 56px;
+    }
   }
 
-  /* Fixed backdrop: soft top glow + receding perspective grid "floor". */
-  .app-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    overflow: hidden;
-    background:
-      radial-gradient(ellipse at 50% -10%, rgb(16 185 129 / 0.13), transparent 60%),
-      radial-gradient(ellipse at 100% 100%, rgb(14 165 233 / 0.08), transparent 50%),
-      #050913;
-  }
-  .app-backdrop::after {
-    content: '';
-    position: absolute;
-    left: -50%;
-    right: -50%;
-    bottom: -5%;
-    height: 65%;
-    background-image:
-      linear-gradient(rgb(56 189 248 / 0.13) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(56 189 248 / 0.13) 1px, transparent 1px);
-    background-size: 52px 52px;
-    transform: perspective(520px) rotateX(64deg);
-    transform-origin: bottom center;
-    mask-image: linear-gradient(to top, black 5%, transparent 80%);
-    -webkit-mask-image: linear-gradient(to top, black 5%, transparent 80%);
-  }
-}
-
-/* ── Drive Control ─────────────────────────────────────────────────────────── */
-@layer components {
-  .drive-control {
+  .cockpit-controls {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    padding: 20px;
-    border-radius: 16px;
-    border: 1px solid #334155;
-    background: linear-gradient(160deg, #0f172a, #1e293b);
-    backdrop-filter: blur(14px);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.06),
-      0 8px 32px -8px rgb(0 0 0 / 0.7),
-      0 0 0 1px rgb(255 255 255 / 0.03);
+    gap: 10px;
+    padding: 12px;
+    border-radius: 3px;
+    border: 1px solid var(--line);
+    background-color: var(--panel);
   }
 
-  /* Panel header */
-  .drive-panel-header {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-  .drive-panel-title {
-    font-size: 0.6rem;
-    font-weight: 900;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: #3b82f6;
+  .cockpit-controls-bar {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-  }
-  .drive-panel-title::before {
-    content: '';
-    display: inline-block;
-    width: 3px;
-    height: 12px;
-    border-radius: 2px;
-    background: linear-gradient(to bottom, #3b82f6, #60a5fa);
-    box-shadow: 0 0 6px #3b82f6;
-  }
-  .drive-status-inline {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    width: 100%;
-  }
-  .drive-status-dot {
-    flex-shrink: 0;
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 9999px;
-    transition: background 0.3s, box-shadow 0.3s;
-  }
-  .drive-status-text {
-    flex: 1;
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    color: #94a3b8;
-  }
-  .drive-dot-ok      { background: #34d399; box-shadow: 0 0 6px #34d399; }
-  .drive-dot-offline { background: #64748b; box-shadow: none; }
-  .drive-dot-driving { background: #34d399; box-shadow: 0 0 10px #34d399; animation: drive-pulse 0.9s ease-in-out infinite; }
-  .drive-dot-estop   { background: #f87171; box-shadow: 0 0 12px #ef4444; animation: estop-pulse 0.8s ease-in-out infinite; }
-
-  @keyframes drive-pulse {
-    0%, 100% { box-shadow: 0 0 6px #34d399; }
-    50%       { box-shadow: 0 0 16px #10b981, 0 0 28px #10b981; }
-  }
-  @keyframes estop-pulse {
-    0%, 100% { box-shadow: 0 0 8px #ef4444; }
-    50%       { box-shadow: 0 0 24px #ef4444, 0 0 40px #dc2626; }
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
   }
 
-  .drive-btn-lift {
-    margin-left: auto;
-    padding: 0.2rem 0.65rem;
-    font-size: 0.62rem;
-    font-weight: 800;
+  .cockpit-kicker {
+    font-size: 11px;
+    font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #fff;
-    background: #dc2626;
-    border-radius: 0.35rem;
-    border: none;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  .drive-btn-lift:hover { background: #ef4444; }
-
-  /* D-pad: 3-column CSS grid */
-  .dpad {
-    display: grid;
-    grid-template-columns: repeat(3, 64px);
-    grid-template-rows: repeat(2, 64px);
-    gap: 8px;
-    user-select: none;
-    touch-action: none;
-  }
-  .dpad-empty { /* placeholder for empty grid cells */ }
-
-  .dpad-btn {
-    width: 64px;
-    height: 64px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.5rem;
-    border-radius: 12px;
-    border: 2px solid #475569;
-    background: #1e293b;
-    color: #e2e8f0;
-    cursor: pointer;
-    transition: all 0.1s;
-    touch-action: none;
-    box-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.06);
-  }
-  .dpad-btn:hover:not(:disabled) {
-    background: #263548;
-    border-color: #64748b;
-    color: #fff;
-    box-shadow: 0 0 16px -4px rgb(148 163 184 / 0.3), 0 2px 8px -2px rgb(0 0 0 / 0.5);
-    transform: translateY(-1px);
-  }
-  .dpad-btn:disabled { opacity: 0.25; cursor: not-allowed; }
-  .dpad-btn-active {
-    background: #1d3a6e !important;
-    border-color: #60a5fa !important;
-    color: #93c5fd !important;
-    box-shadow: 0 0 12px #3b82f6, inset 0 1px 0 rgb(255 255 255 / 0.1) !important;
-    transform: scale(0.94) !important;
+    color: var(--muted);
   }
 
-  /* E-STOP button */
-  .drive-estop {
-    width: 100%;
-    height: 48px;
-    padding: 0 1.25rem;
-    font-size: 0.85rem;
-    font-weight: 900;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: #fff;
-    border-radius: 12px;
-    border: 2px solid rgb(239 68 68 / 0.7);
-    background: linear-gradient(135deg, #7f1d1d, #dc2626);
-    cursor: pointer;
-    transition: all 0.15s;
-    box-shadow: 0 0 20px -4px rgb(220 38 38 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.1);
-  }
-  .drive-estop:hover:not(:disabled) {
-    background: linear-gradient(135deg, #991b1b, #ef4444);
-    box-shadow: 0 0 32px -2px rgb(239 68 68 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.12);
-    transform: translateY(-1px);
-  }
-  .drive-estop-active {
-    animation: estop-btn-pulse 0.6s ease-in-out infinite !important;
-  }
-  @keyframes estop-btn-pulse {
-    0%, 100% { box-shadow: 0 0 18px -4px rgb(239 68 68 / 0.5); }
-    50%       { box-shadow: 0 0 40px -2px rgb(239 68 68 / 0.95), 0 0 60px -8px rgb(220 38 38 / 0.6); }
-  }
-  .drive-estop:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; transform: none; }
-
-  .drive-hint {
-    font-size: 0.58rem;
-    color: #334155;
-    letter-spacing: 0.05em;
-    text-align: center;
+  .cockpit-title {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text);
   }
 
-  @media (max-width: 420px) {
-    .dpad {
-      grid-template-columns: repeat(3, 56px);
-      grid-template-rows: repeat(2, 56px);
-    }
-    .dpad-btn { width: 56px; height: 56px; }
+  .cockpit-meta {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--muted);
   }
-}
 
-/* ── Rover Control Panel (wrapper + mode toggle) ───────────────────────────── */
-@layer components {
-  .rover-control-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    padding: 1.1rem;
-    border-radius: 16px;
-    border: 1px solid #1e293b;
-    background: linear-gradient(160deg, #070d1a, #0d1829);
-    backdrop-filter: blur(16px);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.05),
-      0 8px 32px -8px rgb(0 0 0 / 0.7),
-      0 0 0 1px rgb(255 255 255 / 0.02);
-  }  /* ── Rover Mode Toggle button (ONLINE / REMOTE) ── */
-  .rover-mode-btn {
-    width: 100%;
-    min-height: 52px;
-    height: auto;
-    border-radius: 14px;
-    border: 2px solid #475569;
-    font-size: 0.72rem;
+  .cockpit-lock {
+    flex-shrink: 0;
+    border-radius: 2px;
+    border: 1px solid var(--line);
+    background-color: var(--panel-2);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.04em;
+    padding: 5px 10px;
     cursor: pointer;
-    transition: all 0.3s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    white-space: normal;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 0 1rem;
   }
-  .rover-mode-remote {
-    background: linear-gradient(135deg, #1e293b, #0f172a);
-    border-color: #475569;
-    color: #94a3b8;
+  .cockpit-lock:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
-  .rover-mode-remote:hover {
-    border-color: #64748b;
-    color: #cbd5e1;
-    background: linear-gradient(135deg, #263548, #1e293b);
-  }
-  .rover-mode-online {
-    background: linear-gradient(135deg, #14532d, #052e16);
-    border-color: #22c55e;
-    color: #4ade80;
-    box-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
-    animation: rover-mode-online-pulse 2s ease-in-out infinite;
-  }
-  .rover-mode-online:hover {
-    box-shadow: 0 0 32px rgba(34, 197, 94, 0.5);
-    background: linear-gradient(135deg, #166534, #14532d);
-  }
-  @keyframes rover-mode-online-pulse {
-    0%, 100% { box-shadow: 0 0 20px rgba(34, 197, 94, 0.3); }
-    50%       { box-shadow: 0 0 36px rgba(34, 197, 94, 0.6), 0 0 60px rgba(34, 197, 94, 0.2); }
+  .cockpit-lock-on {
+    border-color: var(--danger);
+    background-color: var(--alert-bg);
+    color: var(--danger);
   }
 
-
-  /* ── Mode toggle: pill buttons ── */
-  .mode-toggle-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #0f172a;
-    border: 1px solid #1e293b;
-    border-radius: 999px;
-    padding: 4px;
-    gap: 2px;
-  }
-  /* Hide the old switch/thumb — we use pill-tab buttons instead */
-  .mode-switch { display: none; }
-  .mode-tab-label {
-    flex: 1;
-    padding: 0.4rem 1.1rem;
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    border-radius: 999px;
-    text-align: center;
-    transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-    white-space: nowrap;
-    cursor: pointer;
-    user-select: none;
-  }
-  .mode-tab-active {
-    background: #3b82f6;
-    color: #fff;
-    box-shadow: 0 0 12px -2px rgb(59 130 246 / 0.7);
-  }
-  .mode-tab-dim {
-    color: #475569;
-    background: transparent;
-  }
-  .mode-tab-dim:hover { color: #94a3b8; }
-
-  /* Mode indicator strip */
-  .mode-indicator {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.3rem 0.75rem;
-    border-radius: 8px;
-    font-size: 0.6rem;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    transition: background 0.3s, border-color 0.3s;
-  }
-  .mode-indicator-drive {
-    background: rgb(59 130 246 / 0.1);
-    border: 1px solid rgb(59 130 246 / 0.3);
-    color: #60a5fa;
-  }
-  .mode-indicator-arm {
-    background: rgb(139 92 246 / 0.1);
-    border: 1px solid rgb(167 139 250 / 0.3);
-    color: #a78bfa;
-  }
-  .mode-indicator-dot {
-    width: 0.45rem;
-    height: 0.45rem;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-  .mode-indicator-drive .mode-indicator-dot {
-    background: #3b82f6;
-    box-shadow: 0 0 6px #3b82f6;
-    animation: drive-indicator-pulse 1.2s ease-in-out infinite;
-  }
-  .mode-indicator-arm .mode-indicator-dot {
-    background: #a78bfa;
-    box-shadow: 0 0 6px #a78bfa;
-    animation: arm-pulse 1.2s ease-in-out infinite;
-  }
-  @keyframes drive-indicator-pulse {
-    0%, 100% { box-shadow: 0 0 4px #3b82f6; }
-    50%       { box-shadow: 0 0 14px #3b82f6; }
-  }
-  @keyframes arm-pulse {
-    0%, 100% { box-shadow: 0 0 4px #a78bfa; }
-    50%       { box-shadow: 0 0 14px #a78bfa; }
-  }
-  .mode-indicator-text { letter-spacing: 0.12em; }
-
-  /* Speed slider */
   .speed-slider-row {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.45rem 0.7rem;
-    border-radius: 10px;
-    background: #0f172a;
-    border: 1px solid #1e293b;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 2px;
+    background-color: var(--panel-2);
+    border: 1px solid var(--line);
   }
+
   .speed-label {
-    font-size: 0.6rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #475569;
+    color: var(--muted);
     white-space: nowrap;
-    min-width: 5rem;
+    min-width: 48px;
   }
+
   .speed-slider {
     flex: 1;
-    height: 4px;
+    height: 3px;
     appearance: none;
     -webkit-appearance: none;
-    background: linear-gradient(90deg, #1d4ed8, #3b82f6);
-    border-radius: 999px;
+    background-color: var(--line);
+    border-radius: 1px;
     cursor: pointer;
-    outline: none;
   }
   .speed-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #60a5fa;
-    box-shadow: 0 0 10px rgb(96 165 250 / 0.7);
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background-color: var(--accent);
+    border: 1px solid var(--bg);
     cursor: pointer;
-    border: 2px solid #0f172a;
-    transition: box-shadow 0.15s;
-  }
-  .speed-slider::-webkit-slider-thumb:hover {
-    box-shadow: 0 0 16px rgb(96 165 250 / 0.9);
   }
   .speed-slider::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #60a5fa;
-    box-shadow: 0 0 10px rgb(96 165 250 / 0.7);
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background-color: var(--accent);
+    border: 1px solid var(--bg);
     cursor: pointer;
-    border: 2px solid #0f172a;
   }
-  /* Arm speed slider variant (purple) */
-  .speed-slider-arm {
-    background: linear-gradient(90deg, #6d28d9, #8b5cf6);
-  }
-  .speed-slider-arm::-webkit-slider-thumb {
-    background: #a78bfa;
-    box-shadow: 0 0 10px rgb(167 139 250 / 0.7);
-  }
-  .speed-slider-arm::-moz-range-thumb {
-    background: #a78bfa;
-    box-shadow: 0 0 10px rgb(167 139 250 / 0.7);
-  }
+
   .speed-value {
-    font-size: 0.78rem;
-    font-weight: 800;
-    color: #60a5fa;
-    min-width: 2.8rem;
-    text-align: right;
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-  }
-  .speed-value-arm { color: #a78bfa; }
-}
-
-/* ── Arm Control ────────────────────────────────────────────────────────────── */
-@layer components {
-  .arm-control {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid #334155;
-    background: linear-gradient(160deg, #0f172a, #1e293b);
-    backdrop-filter: blur(14px);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.05),
-      0 8px 32px -8px rgb(0 0 0 / 0.7);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    min-width: 44px;
+    text-align: right;
   }
 
-  /* Status bar */
-  .arm-status-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    width: 100%;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid #1e293b;
-  }
-  .arm-status-text {
-    flex: 1;
-    font-size: 0.6rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #64748b;
-  }
-  .arm-active-badge {
-    font-size: 0.58rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 0.12rem 0.5rem;
-    border-radius: 0.3rem;
-  }
-
-  /* Joint grid */
-  .arm-grid { display: flex; flex-direction: column; gap: 0.35rem; }
-  .arm-row  { display: flex; align-items: center; gap: 0.5rem; }
-
-  /* Joint label — base color set by modifier */
-  .arm-joint-label {
-    font-size: 0.58rem;
-    font-weight: 900;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    min-width: 4.5rem;
-    flex-shrink: 0;
-  }
-  /* Color-coded joint labels per spec */
-  .arm-label-blue   { color: #3b82f6; }   /* Base */
-  .arm-label-green  { color: #10b981; }   /* Shoulder */
-  .arm-label-purple { color: #8b5cf6; }   /* Wrist */
-  .arm-label-orange { color: #f59e0b; }   /* Jaw */
-  .arm-label-yellow { color: #ef4444; }   /* Claw */
-  .arm-label-cyan   { color: #06b6d4; }   /* 360° */
-
-  /* Badge color variants */
-  .arm-color-blue   { background: rgb(59 130 246 / 0.2);  color: #93c5fd; }
-  .arm-color-green  { background: rgb(16 185 129 / 0.2);  color: #6ee7b7; }
-  .arm-color-purple { background: rgb(139 92 246 / 0.2);  color: #c4b5fd; }
-  .arm-color-orange { background: rgb(245 158 11 / 0.2);  color: #fcd34d; }
-  .arm-color-yellow { background: rgb(239 68 68 / 0.2);   color: #fca5a5; }
-  .arm-color-cyan   { background: rgb(6 182 212 / 0.2);   color: #67e8f9; }
-
-  .arm-btn-pair { display: flex; gap: 0.3rem; flex: 1; }
-
-  /* Base arm button */
-  .arm-btn {
-    flex: 1;
-    padding: 0.4rem 0.35rem;
-    font-size: 0.63rem;
-    font-weight: 700;
-    border-radius: 8px;
-    border: 1px solid #334155;
-    background: #1e293b;
-    color: #94a3b8;
-    cursor: pointer;
-    transition: all 0.1s;
-    touch-action: none;
-    user-select: none;
-    text-align: center;
-    white-space: nowrap;
-    box-shadow: 0 1px 4px -1px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.04);
-  }
-  .arm-btn:hover:not(:disabled) {
-    background: #263548;
-    color: #e2e8f0;
-    border-color: #475569;
-    transform: translateY(-1px);
-  }
-  .arm-btn:disabled { opacity: 0.25; cursor: not-allowed; }
-
-  /* Per-color hover glow */
-  .arm-btn-blue:hover:not(:disabled)   { box-shadow: 0 0 10px -3px rgb(59 130 246 / 0.45); border-color: rgb(59 130 246 / 0.4); }
-  .arm-btn-green:hover:not(:disabled)  { box-shadow: 0 0 10px -3px rgb(16 185 129 / 0.45); border-color: rgb(16 185 129 / 0.4); }
-  .arm-btn-purple:hover:not(:disabled) { box-shadow: 0 0 10px -3px rgb(139 92 246 / 0.45); border-color: rgb(139 92 246 / 0.4); }
-  .arm-btn-orange:hover:not(:disabled) { box-shadow: 0 0 10px -3px rgb(245 158 11 / 0.45); border-color: rgb(245 158 11 / 0.4); }
-  .arm-btn-yellow:hover:not(:disabled) { box-shadow: 0 0 10px -3px rgb(239 68 68 / 0.45);  border-color: rgb(239 68 68 / 0.4); }
-  .arm-btn-cyan:hover:not(:disabled)   { box-shadow: 0 0 10px -3px rgb(6 182 212 / 0.45);  border-color: rgb(6 182 212 / 0.4); }
-
-  /* Active (held) states per color */
-  .arm-btn-active { transform: scale(0.94) !important; }
-  .arm-btn-active-blue {
-    background: rgb(59 130 246 / 0.15) !important;
-    border-color: #3b82f6 !important;
-    color: #93c5fd !important;
-    box-shadow: 0 0 14px -3px rgb(59 130 246 / 0.6) !important;
-  }
-  .arm-btn-active-green {
-    background: rgb(16 185 129 / 0.15) !important;
-    border-color: #10b981 !important;
-    color: #6ee7b7 !important;
-    box-shadow: 0 0 14px -3px rgb(16 185 129 / 0.6) !important;
-  }
-  .arm-btn-active-purple {
-    background: rgb(139 92 246 / 0.15) !important;
-    border-color: #8b5cf6 !important;
-    color: #c4b5fd !important;
-    box-shadow: 0 0 14px -3px rgb(139 92 246 / 0.6) !important;
-  }
-  .arm-btn-active-orange {
-    background: rgb(245 158 11 / 0.15) !important;
-    border-color: #f59e0b !important;
-    color: #fcd34d !important;
-    box-shadow: 0 0 14px -3px rgb(245 158 11 / 0.6) !important;
-  }
-  .arm-btn-active-yellow {
-    background: rgb(239 68 68 / 0.15) !important;
-    border-color: #ef4444 !important;
-    color: #fca5a5 !important;
-    box-shadow: 0 0 14px -3px rgb(239 68 68 / 0.6) !important;
-  }
-  .arm-btn-active-cyan {
-    background: rgb(6 182 212 / 0.15) !important;
-    border-color: #06b6d4 !important;
-    color: #67e8f9 !important;
-    box-shadow: 0 0 14px -3px rgb(6 182 212 / 0.6) !important;
-  }
-
-  /* Reset All button — red, full width */
-  .arm-reset-btn {
-    width: 100%;
-    padding: 0.55rem 1.25rem;
-    font-size: 0.72rem;
-    font-weight: 900;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #fff;
-    border-radius: 10px;
-    border: 2px solid rgb(220 38 38 / 0.6);
-    background: linear-gradient(135deg, #7f1d1d, #dc2626);
-    cursor: pointer;
-    transition: all 0.15s;
-    box-shadow: 0 0 18px -4px rgb(220 38 38 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.1);
-    margin-top: 0.2rem;
-  }
-  .arm-reset-btn:hover:not(:disabled) {
-    background: linear-gradient(135deg, #991b1b, #ef4444);
-    box-shadow: 0 0 28px -3px rgb(239 68 68 / 0.65), inset 0 1px 0 rgb(255 255 255 / 0.12);
-    transform: translateY(-1px);
-  }
-  .arm-reset-btn:disabled { opacity: 0.3; cursor: not-allowed; box-shadow: none; }
-}
-
-/* ── Detection List (below camera, not overlapping) ─────────────────────────── */
-@layer components {
+  /* Detection List */
   .detection-list {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 4px;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -683,109 +304,54 @@
   .detection-list-item {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.25rem 0.5rem;
-    border-radius: 0.4rem;
-    background: rgb(15 23 42 / 0.5);
-    border: 1px solid rgb(255 255 255 / 0.05);
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 2px;
+    background-color: var(--panel-2);
+    border: 1px solid var(--line);
   }
   .detection-dot {
     flex-shrink: 0;
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
   }
   .detection-class {
     flex: 1;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #e2e8f0;
-    text-transform: capitalize;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
   }
   .detection-conf {
-    font-size: 0.7rem;
-    font-weight: 700;
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 600;
   }
 }
 
-/* Operate cockpit: camera and both controllers on one screen. */
-.cockpit-grid {
-  display: grid;
-  gap: 0.75rem;
-  align-items: start;
+/* Leaflet overrides for flat avionics style */
+.leaflet-container {
+  background-color: var(--bg) !important;
+  font-family: var(--font-mono) !important;
 }
-@media (min-width: 1024px) {
-  .cockpit-grid {
-    grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.85fr);
-  }
-  .cockpit-stage {
-    position: sticky;
-    top: 0.75rem;
-  }
+.leaflet-control-attribution {
+  background-color: var(--panel) !important;
+  color: var(--muted) !important;
+  font-size: 10px !important;
+  border-top: 1px solid var(--line) !important;
+  border-left: 1px solid var(--line) !important;
 }
-.cockpit-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.85rem;
-  border-radius: 0.875rem;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  background: linear-gradient(160deg, rgb(15 23 42 / 0.92), rgb(2 6 23 / 0.88));
+.leaflet-control-attribution a {
+  color: var(--accent) !important;
 }
-.cockpit-controls-bar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
+.leaflet-control-zoom a {
+  background-color: var(--panel) !important;
+  color: var(--text) !important;
+  border-color: var(--line) !important;
+  border-radius: 2px !important;
 }
-.cockpit-kicker {
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #34d399;
-}
-.cockpit-title {
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
-  line-height: 1.35;
-  color: #94a3b8;
-}
-.cockpit-meta {
-  font-size: 0.68rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #64748b;
-}
-.cockpit-lock {
-  flex-shrink: 0;
-  border-radius: 999px;
-  border: 1px solid #334155;
-  background: #0f172a;
-  color: #e2e8f0;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  padding: 0.45rem 0.7rem;
-  cursor: pointer;
-}
-.cockpit-lock-on {
-  border-color: #b91c1c;
-  background: #7f1d1d;
-  color: #fecaca;
-}
-.arm-dock {
-  padding: 0.75rem;
-  border-radius: 0.85rem;
-  border: 1px solid #2a2a4a;
-  background: #0d0d1a;
-}
-.sensor-strip {
-  display: grid;
-  gap: 0.75rem;
-}
-@media (min-width: 768px) {
-  .sensor-strip {
-    grid-template-columns: 1fr 1fr;
-  }
+.leaflet-control-zoom a:hover {
+  background-color: var(--panel-2) !important;
+  color: var(--accent) !important;
 }

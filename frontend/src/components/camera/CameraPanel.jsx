@@ -1,69 +1,60 @@
 import { memo, useState, useRef, useCallback, useMemo } from 'react';
+import { Maximize2, Minimize2, ShieldAlert } from 'lucide-react';
 import { OVERLAY_MIN_CONFIDENCE } from '../../config/constants';
 import { usePiApi } from '../../hooks/usePiApi';
 import { useNow } from '../../hooks/useNow';
 import { useFullscreen } from '../../hooks/useFullscreen';
+import { useCameraConfig } from '../../hooks/useCameraConfig';
 import { isDetectionFresh } from '../../lib/detections';
-import CameraStream, { STREAM_URL } from './CameraStream';
+import CameraStream from './CameraStream';
 import DetectionOverlay from './DetectionOverlay';
 import DetectionSummary from './DetectionSummary';
 import CameraOffline from './CameraOffline';
+import StatusTag from '../ui/StatusTag';
 
 const EMPTY = [];
 
-// ── FpsDisplay — isolated WebSocket subscriber ────────────────────────────────
-// THIS is the key fix: sensor state lives here, NOT in CameraPanel.
-// WebSocket updates (every 200ms) only re-render this tiny span —
-// never CameraPanel, never CameraStream.
 const FpsDisplay = memo(function FpsDisplay() {
   const { sensors } = usePiApi();
   const fps = sensors?.data?.fps ?? null;
   if (fps === null) return null;
   return (
-    <span style={{ fontSize: 11, opacity: 0.75, fontFamily: 'monospace', color: '#86efac' }}>
+    <span className="font-mono text-[11px] tabular-nums text-[var(--ok)]">
       {fps.toFixed(1)} fps
     </span>
   );
 });
 
-// ── DetectionSection — isolated now subscriber ────────────────────────────────
-// useNow() ticks every 1s. By isolating it here, CameraPanel (and therefore
-// CameraStream) never re-renders due to the now clock.
 const DetectionSection = memo(function DetectionSection({ detections, showOverlay }) {
   const now = useNow();
-  const payload        = detections?.data;
-  const fresh          = isDetectionFresh(payload, now);
+  const payload = detections?.data;
+  const fresh = isDetectionFresh(payload, now);
   const visibleObjects = useMemo(
-    () => (fresh && payload
-      ? payload.objects.filter((o) => o.confidence >= OVERLAY_MIN_CONFIDENCE)
-      : EMPTY),
+    () =>
+      fresh && payload
+        ? payload.objects.filter((o) => o.confidence >= OVERLAY_MIN_CONFIDENCE)
+        : EMPTY,
     [fresh, payload],
   );
 
-  return (
-    <>
-      {showOverlay && (
-        <DetectionOverlay
-          objects={visibleObjects}
-          frameWidth={payload?.frameWidth}
-          frameHeight={payload?.frameHeight}
-        />
-      )}
-      {/* DetectionSummary renders below the camera frame — keep it here so it
-          also updates on its own without touching CameraStream */}
-    </>
-  );
+  return showOverlay ? (
+    <DetectionOverlay
+      objects={visibleObjects}
+      frameWidth={payload?.frameWidth}
+      frameHeight={payload?.frameHeight}
+    />
+  ) : null;
 });
 
-// ── DetectionSummarySection — same isolation for the summary row ──────────────
 const DetectionSummarySection = memo(function DetectionSummarySection({ detections }) {
   const now = useNow();
-  const payload        = detections?.data;
-  const fresh          = isDetectionFresh(payload, now);
+  const payload = detections?.data;
+  const fresh = isDetectionFresh(payload, now);
   const visibleObjects = useMemo(
-    () => (fresh && payload
-      ? payload.objects.filter((o) => o.confidence >= OVERLAY_MIN_CONFIDENCE)
-      : EMPTY),
+    () =>
+      fresh && payload
+        ? payload.objects.filter((o) => o.confidence >= OVERLAY_MIN_CONFIDENCE)
+        : EMPTY,
     [fresh, payload],
   );
   return (
@@ -76,36 +67,30 @@ const DetectionSummarySection = memo(function DetectionSummarySection({ detectio
   );
 });
 
-// ── CameraPanel ───────────────────────────────────────────────────────────────
-// Does NOT call usePiApi() or useNow() — never re-renders from sensor WebSocket
-// updates or the 1s clock. Only re-renders when detections ref or stream status
-// actually changes.
 export default memo(function CameraPanel({ detections, onStreamStatus }) {
   const containerRef = useRef(null);
   const { isFullscreen, toggle: toggleFullscreen, supported: fullscreenSupported } = useFullscreen(containerRef);
+  const { streamUrl, source, mixedContentBlocked } = useCameraConfig();
 
   const [showOverlay, setShowOverlay] = useState(true);
-  const [offline,     setOffline]     = useState(false);
-  const [reconnects,  setReconnects]  = useState(0);
+  const [offline, setOffline] = useState(false);
 
-  // Stable callbacks — useCallback so memo() on CameraStream keeps working
-  const handleOffline = useCallback(() => {
-    setOffline(true);
-    setReconnects((c) => c + 1);
-  }, []);
-
+  const handleLoad = useCallback(() => setOffline(false), []);
+  const handleError = useCallback(() => setOffline(true), []);
   const handleRetry = useCallback(() => setOffline(false), []);
-
   const toggleOverlay = useCallback(() => setShowOverlay((v) => !v), []);
 
-  const streamLabel = offline
-    ? `offline · retry ${reconnects}`
-    : reconnects > 0 ? `live · ${reconnects} reconnects` : 'live';
+  const streamLabel = mixedContentBlocked
+    ? 'mixed-content blocked'
+    : !streamUrl
+      ? 'unconfigured'
+      : offline
+        ? 'offline'
+        : `live (${source})`;
 
-  // Notify parent of stream status (Dashboard shows it in SystemHealth)
   const stableStatus = useMemo(
-    () => ({ label: streamLabel, reconnects, freshness: 'unknown' }),
-    [streamLabel, reconnects],
+    () => ({ label: streamLabel, reconnects: 0, freshness: 'unknown' }),
+    [streamLabel],
   );
   const prevLabelRef = useRef('');
   if (prevLabelRef.current !== streamLabel) {
@@ -114,95 +99,93 @@ export default memo(function CameraPanel({ detections, onStreamStatus }) {
   }
 
   return (
-    <div className="space-y-3">
-      {/* Keyframe for LIVE dot */}
-      <style>{`@keyframes livePulse{0%,100%{opacity:1}50%{opacity:0.25}}`}</style>
-
-      {/* ── Header ── */}
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          Live camera
-          {/* FpsDisplay: isolated — only it re-renders on sensor updates */}
+        <div className="flex items-center gap-2.5">
+          <StatusTag
+            status={mixedContentBlocked || offline || !streamUrl ? 'warn' : 'nominal'}
+            label={streamLabel}
+          />
           <FpsDisplay />
-          <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal text-slate-400">
-            {streamLabel}
-          </span>
-        </h2>
-        <div className="flex gap-2">
+        </div>
+        <div className="flex gap-1.5">
           <button
             type="button"
             onClick={toggleOverlay}
             aria-pressed={showOverlay}
-            className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] px-2 py-1 font-mono text-[11px] text-[var(--text)] hover:border-[var(--accent)]"
           >
-            {showOverlay ? 'Hide boxes' : 'Show boxes'}
+            {showOverlay ? 'Boxes: ON' : 'Boxes: OFF'}
           </button>
           {fullscreenSupported && (
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] px-2 py-1 font-mono text-[11px] text-[var(--text)] hover:border-[var(--accent)]"
             >
-              {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="h-3 w-3" strokeWidth={1.5} /> Exit
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-3 w-3" strokeWidth={1.5} /> Full
+                </>
+              )}
             </button>
           )}
         </div>
       </div>
 
-      {/* ── Camera frame ── */}
+      {/* Camera viewport with corner crosshair ticks */}
       <div
         ref={containerRef}
-        style={isFullscreen
-          ? { width: '100%', height: '100%', background: '#000', position: 'relative' }
-          : {
-            width: '100%',
-            aspectRatio: '4/3',
-            backgroundColor: '#000',
-            borderRadius: 8,
-            overflow: 'hidden',
-            position: 'relative',
-            boxShadow: '0 0 0 1px rgba(255,255,255,0.08), 0 4px 24px rgba(0,0,0,0.5)',
-          }
-        }
+        className="crosshair-frame relative w-full overflow-hidden rounded-[2px] border border-[var(--line)] bg-[var(--viewport-bg)]"
+        style={isFullscreen ? { width: '100%', height: '100%' } : { aspectRatio: '4/3' }}
       >
-        {/* LIVE badge */}
-        {!offline && (
-          <div style={{
-            position: 'absolute', top: 8, left: 8, zIndex: 10,
-            background: 'rgba(0,0,0,0.65)', color: '#fff',
-            padding: '3px 9px', borderRadius: 5, fontSize: 11,
-            fontWeight: 700, letterSpacing: '0.08em',
-            display: 'flex', alignItems: 'center', gap: 5,
-            pointerEvents: 'none',
-          }}>
-            <span style={{
-              width: 7, height: 7, borderRadius: '50%',
-              background: '#e74c3c', display: 'inline-block',
-              animation: 'livePulse 1.2s ease-in-out infinite',
-            }} />
-            LIVE
-          </div>
-        )}
+        <span className="crosshair-tick crosshair-tl" aria-hidden="true" />
+        <span className="crosshair-tick crosshair-tr" aria-hidden="true" />
+        <span className="crosshair-tick crosshair-bl" aria-hidden="true" />
+        <span className="crosshair-tick crosshair-br" aria-hidden="true" />
 
-        {offline ? (
-          <CameraOffline url={STREAM_URL} onRetry={handleRetry} />
+        {mixedContentBlocked ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[var(--bg)] p-4 text-center">
+            <ShieldAlert className="h-6 w-6 text-[var(--warn)]" strokeWidth={1.5} aria-hidden="true" />
+            <p className="font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[var(--warn)]">
+              Mixed content blocked
+            </p>
+            <p className="max-w-md text-xs text-[var(--text)]">
+              This page is served over HTTPS, so the browser blocked the insecure stream{' '}
+              <code className="font-mono text-[11px] text-[var(--accent)]">{streamUrl}</code>.
+            </p>
+            <p className="max-w-md text-[11px] leading-relaxed text-[var(--muted)]">
+              Options: expose the camera via an HTTPS tunnel (Cloudflare Tunnel or ngrok) and update{' '}
+              <code className="font-mono">/rover/camera/streamUrl</code>, or deploy{' '}
+              <code className="font-mono">backend/</code> on Render/Railway and set{' '}
+              <code className="font-mono">VITE_API_BASE_URL</code> +{' '}
+              <code className="font-mono">VITE_FORCE_CAMERA_PROXY=true</code>.
+            </p>
+          </div>
+        ) : !streamUrl ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[var(--bg)] p-4 text-center">
+            <p className="font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+              No camera stream URL configured
+            </p>
+            <p className="max-w-sm text-[11px] text-[var(--muted)]">
+              Set <code className="font-mono text-[var(--text)]">/rover/camera/streamUrl</code> in RTDB or{' '}
+              <code className="font-mono text-[var(--text)]">VITE_CAMERA_STREAM_URL</code>, or switch to LORA mode.
+            </p>
+          </div>
+        ) : offline ? (
+          <CameraOffline url={streamUrl} onRetry={handleRetry} />
         ) : (
           <>
-            {/*
-              CameraStream:
-              - memo()'d → never re-renders (url is module constant, never changes)
-              - No key prop → no DOM remount ever
-              - Browser holds MJPEG TCP connection open in C++ network stack
-            */}
-            <CameraStream url={STREAM_URL} />
-
-            {/* DetectionSection: isolated useNow() — CameraStream unaffected */}
+            <CameraStream url={streamUrl} onLoad={handleLoad} onError={handleError} />
             <DetectionSection detections={detections} showOverlay={showOverlay} />
           </>
         )}
       </div>
 
-      {/* DetectionSummary: also isolated (useNow inside) */}
       <DetectionSummarySection detections={detections} />
     </div>
   );

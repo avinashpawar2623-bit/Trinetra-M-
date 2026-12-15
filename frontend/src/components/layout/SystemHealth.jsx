@@ -3,17 +3,14 @@ import { API_HEALTH_URL } from '../../config/constants';
 import { useFirebaseConnection } from '../../hooks/useFirebaseConnection';
 import { useControlStats } from '../../hooks/useControlStats';
 import { auth } from '../../lib/firebase';
+import Panel from '../ui/Panel';
 
-export default function SystemHealth({ link, diagnostics, camera }) {
+export default function SystemHealth({ link, diagnostics, camera, linkInfo }) {
   const firebase = useFirebaseConnection();
   const stats = useControlStats();
   const [backendMs, setBackendMs] = useState(null);
 
   useEffect(() => {
-    // Guard: do NOT fetch if the backend URL is not configured.
-    // API_HEALTH_URL is null when VITE_API_BASE_URL is unset, which means
-    // no Express backend is reachable. Fetching '/api/health' as a relative
-    // URL on Vercel returns 404 and floods the console.
     if (!API_HEALTH_URL) return;
 
     let cancelled = false;
@@ -34,34 +31,37 @@ export default function SystemHealth({ link, diagnostics, camera }) {
     };
   }, []);
 
-  const age = diagnostics.lastMessageAt ? `${Math.max(0, Date.now() - diagnostics.lastMessageAt)} ms` : '—';
+  const age = diagnostics.lastMessageAt
+    ? `${Math.max(0, Date.now() - diagnostics.lastMessageAt)} ms`
+    : '--';
+  const q = linkInfo?.quality || {};
 
   return (
-    <section id="health" className="card space-y-3" aria-label="System health">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Connection and system health</h2>
-      <dl className="grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
-        <Row label="Sensor link" value={link} />
+    <Panel id="health" title="System & Link Diagnostics" aria-label="System health">
+      <dl className="grid gap-1.5 text-xs sm:grid-cols-2">
+        <Row label="Link mode" value={linkInfo ? `${linkInfo.mode} (${linkInfo.source})` : '--'} />
+        <Row label="Sensor WS" value={link} />
         <Row label="Sensor age" value={age} />
-        <Row label="Sensor interval" value={diagnostics.intervalMs ? `${diagnostics.intervalMs} ms` : '—'} />
-        <Row label="Socket reconnects" value={String(diagnostics.reconnects)} />
-        <Row label="Invalid samples" value={String(diagnostics.invalidCount)} />
-        <Row label="Firebase" value={firebase} />
+        <Row label="Packet interval" value={q.packetIntervalMs ? `${q.packetIntervalMs} ms` : '--'} />
+        <Row label="RSSI / SNR" value={q.rssi != null || q.snr != null ? `${q.rssi ?? '--'} dBm / ${q.snr ?? '--'} dB` : '--'} />
+        <Row label="Loss / SF" value={q.packetLoss != null || q.spreadingFactor != null ? `${q.packetLoss ?? '--'}% / SF${q.spreadingFactor ?? '--'}` : '--'} />
+        <Row label="WS reconnects" value={String(diagnostics.reconnects)} />
+        <Row label="Invalid frames" value={String(diagnostics.invalidCount)} />
+        <Row label="Firebase RTDB" value={firebase} />
         <Row label="Backend health" value={!API_HEALTH_URL ? 'not configured' : backendMs === null ? 'unavailable' : `${backendMs} ms`} />
-        <Row label="Command gateway" value={stats.lastRttMs === null ? 'no sample' : `${stats.lastRttMs} ms total`} />
-        <Row label="Rover ack" value={stats.upstreamRttMs === null ? '—' : `${stats.upstreamRttMs} ms`} />
-        <Row label="Command result" value={stats.lastError || (stats.lastStatus ? `HTTP ${stats.lastStatus}` : '—')} />
-        <Row label="Camera" value={camera?.label || '—'} />
-        <Row label="Signed in" value={auth?.currentUser ? 'yes' : 'no'} />
+        <Row label="Command RTT" value={stats.lastRttMs === null ? '--' : `${stats.lastRttMs} ms`} />
+        <Row label="Camera" value={camera?.label || '--'} />
+        <Row label="Operator auth" value={auth?.currentUser ? 'signed in' : 'signed out'} />
       </dl>
-    </section>
+    </Panel>
   );
 }
 
 function Row({ label, value }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-white/5 bg-slate-950/30 px-2 py-1.5">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="font-mono text-slate-200">{value}</dd>
+    <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] px-2 py-1">
+      <dt className="text-[11px] text-[var(--muted)]">{label}</dt>
+      <dd className="font-mono text-[11px] tabular-nums text-[var(--text)]">{value}</dd>
     </div>
   );
 }

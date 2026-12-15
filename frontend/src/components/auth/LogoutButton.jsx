@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { signOut } from 'firebase/auth';
+import { LogOut } from 'lucide-react';
 import { auth } from '../../lib/firebase';
 import { revokeServerSession, setControlRole } from '../../lib/controlClient';
 
@@ -19,15 +20,20 @@ export default function LogoutButton({ email }) {
   }
 
   return (
-    <div className="flex items-center gap-3">
-      {email && <span className="hidden text-xs text-slate-400 sm:inline">{email}</span>}
+    <div className="flex items-center gap-2">
+      {email && (
+        <span className="hidden font-mono text-[11px] text-[var(--muted)] lg:inline">
+          {email}
+        </span>
+      )}
       <button
         type="button"
         onClick={handleLogout}
         disabled={busy}
-        className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] px-2 py-1 font-mono text-[11px] text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
       >
-        {busy ? 'Signing out…' : 'Log out'}
+        <LogOut className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+        <span>{busy ? 'Signing out…' : 'Sign out'}</span>
       </button>
     </div>
   );

@@ -29,6 +29,29 @@
         ".write": "auth != null && auth.token.role != 'viewer'",
         "connected": { ".validate": "newData.isBoolean()" },
         "lastSeen": { ".validate": "newData.isNumber()" },
+        "link": { ".validate": "newData.isString() && (newData.val() === 'wifi' || newData.val() === 'lora' || newData.val() === 'WIFI' || newData.val() === 'LORA')" },
+        "roverId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "rssi": { ".validate": "newData.isNumber()" },
+        "snr": { ".validate": "newData.isNumber()" },
+        "packetLoss": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "spreadingFactor": { ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 12" },
+        "sf": { ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 12" },
+        "bufferedImages": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "captureIntervalS": { ".validate": "newData.isNumber() && newData.val() > 0" },
+        "$other": { ".validate": false }
+      },
+
+      "pose": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.role != 'viewer'",
+        "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "heading": { ".validate": "newData.isNumber() && newData.val() >= -360 && newData.val() <= 360" },
+        "speed": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "fix": { ".validate": "newData.isBoolean() || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 5) || (newData.isString() && newData.val().length <= 16)" },
+        "sats": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "hdop": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "timestamp": { ".validate": "newData.isNumber()" },
         "$other": { ".validate": false }
       },
 
@@ -78,6 +101,14 @@
         "steer": { ".validate": "newData.isNumber() && newData.val() >= -100 && newData.val() <= 100" },
         "estop": { ".validate": "newData.isBoolean()" },
         "updatedAt": { ".validate": "newData.isNumber()" },
+        "captureRequest": {
+          ".read": "auth != null",
+          ".write": "auth != null",
+          ".validate": "newData.hasChildren(['requestedAt', 'status'])",
+          "requestedAt": { ".validate": "newData.isNumber()" },
+          "status": { ".validate": "newData.isString() && (newData.val() === 'pending' || newData.val() === 'capturing' || newData.val() === 'done' || newData.val() === 'failed')" },
+          "$other": { ".validate": false }
+        },
         "$other": { ".validate": false }
       }
     }

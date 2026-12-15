@@ -1,7 +1,5 @@
 /**
- * Drive and arm together, next to the camera.
- * Motion is not tied to the sensor websocket — a stale telemetry link
- * must not freeze the sticks while HTTP to the Pi still works.
+ * Drive and arm together, next to the viewport.
  */
 import { useEffect, useState } from 'react';
 import DriveControl from './DriveControl';
@@ -31,8 +29,12 @@ export default function RoverControlPanel({ disabled = false }) {
     <div className="cockpit-controls">
       <div className="cockpit-controls-bar">
         <div>
-          <div className="cockpit-kicker">Operate</div>
-          <div className="cockpit-title">Camera stays in view. Hold a control to drive or move the arm.</div>
+          <div className="cockpit-kicker">Teleoperation</div>
+          <div className="cockpit-meta">
+            WS: {link}
+            {stats.lastRttMs != null ? ` · RTT ${stats.lastRttMs}ms` : ''}
+            {stats.lastError ? ` · ${stats.lastError}` : ''}
+          </div>
         </div>
         <button
           type="button"
@@ -45,13 +47,6 @@ export default function RoverControlPanel({ disabled = false }) {
           {online ? 'Release handset' : 'Take control'}
         </button>
       </div>
-
-      <p className="cockpit-meta">
-        Link {link}
-        {stats.lastRttMs != null ? ` · command ${stats.lastRttMs} ms` : ''}
-        {stats.lastError ? ` · ${stats.lastError}` : ''}
-        {' · '}WASD drive · R/F shoulder · Space stops
-      </p>
 
       <div className="speed-slider-row">
         <label htmlFor="drive-speed-slider" className="speed-label">Drive</label>
@@ -68,7 +63,7 @@ export default function RoverControlPanel({ disabled = false }) {
         <span className="speed-value">{driveSpeed}%</span>
       </div>
 
-      <div className="speed-slider-row speed-slider-row-arm">
+      <div className="speed-slider-row">
         <label htmlFor="arm-speed-slider" className="speed-label">Arm</label>
         <input
           id="arm-speed-slider"
@@ -77,10 +72,10 @@ export default function RoverControlPanel({ disabled = false }) {
           max={ARM_SPEED_MAX}
           value={armSpeed}
           onChange={(e) => setArmSpeed(Number(e.target.value))}
-          className="speed-slider speed-slider-arm"
+          className="speed-slider"
           tabIndex={-1}
         />
-        <span className="speed-value speed-value-arm">{armSpeed}/{ARM_SPEED_MAX}</span>
+        <span className="speed-value">{armSpeed}/{ARM_SPEED_MAX}</span>
       </div>
 
       <DriveControl disabled={disabled} driveSpeed={driveSpeed} link={link} />

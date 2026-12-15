@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firestore, firebaseConfigError } from '../lib/firebase';
-import { EVENTS_COLLECTION, EVENT_LOG_LIMIT } from '../config/constants';
+import { EVENTS_COLLECTION, EVENT_LOG_LIMIT, USE_MOCK_DATA } from '../config/constants';
 
 /** Convert a Firestore Timestamp / number / null into ms epoch. */
 function toMillis(value, fallback) {
@@ -19,7 +19,7 @@ export function useEvents(max = EVENT_LOG_LIMIT) {
 
   useEffect(() => {
     if (!firestore) {
-      setState({ events: [], loading: false, error: firebaseConfigError });
+      setState({ events: [], loading: false, error: USE_MOCK_DATA ? null : firebaseConfigError });
       return undefined;
     }
 

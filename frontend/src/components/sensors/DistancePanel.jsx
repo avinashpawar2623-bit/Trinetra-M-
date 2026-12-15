@@ -1,12 +1,25 @@
-import Card from '../layout/Card';
+import Panel from '../ui/Panel';
 import DistanceGauge from './DistanceGauge';
 
-export default function DistancePanel({ sensors }) {
+export default function DistancePanel({ sensors, history = {}, stats = {} }) {
   return (
-    <Card tilt className="space-y-4">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Distance</h2>
-      <DistanceGauge label="Front" value={sensors?.distanceFront ?? null} />
-      <DistanceGauge label="Rear" value={sensors?.distanceRear ?? null} />
-    </Card>
+    <Panel title="Ultrasonic Ranging" meta="HC-SR04 · 0–400 cm">
+      <div className="space-y-4">
+        <DistanceGauge
+          label="Front array"
+          value={sensors?.distanceFront ?? null}
+          history={history.distanceFront}
+          stats={stats.distanceFront}
+        />
+        <div className="border-t border-[var(--line)] pt-3">
+          <DistanceGauge
+            label="Rear array"
+            value={sensors?.distanceRear ?? null}
+            history={history.distanceRear}
+            stats={stats.distanceRear}
+          />
+        </div>
+      </div>
+    </Panel>
   );
 }

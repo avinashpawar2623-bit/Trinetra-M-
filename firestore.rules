@@ -27,6 +27,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Still image captures (LoRa / Wi-Fi): any signed-in user can read;
+    // gateways or non-viewer devices can publish or update chunked transfers.
+    match /images/{imageId} {
+      allow read: if request.auth != null;
+
+      allow create, update: if request.auth != null
+        && request.auth.token.role != 'viewer'
+        && request.resource.data.source in ['lora', 'wifi', 'pi-sync']
+        && request.resource.data.width is number
+        && request.resource.data.height is number;
+
+      allow delete: if false;
+    }
+
     // Everything else is denied.
     match /{document=**} {
       allow read, write: if false;

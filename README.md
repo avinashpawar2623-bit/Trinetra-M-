@@ -58,9 +58,14 @@ Fill in the `VITE_FIREBASE_*` values in `frontend/.env`. They are public identif
 | Variable | Where | Purpose |
 | --- | --- | --- |
 | `VITE_FIREBASE_*` | frontend | Firebase web config |
+| `VITE_API_BASE_URL` | frontend | Hosted Express backend origin (for Vercel) |
+| `VITE_PI_HOST` / `VITE_PI_PORT` | frontend | Direct Pi FastAPI host/port |
 | `VITE_CAMERA_STREAM_URL` | frontend | Fallback stream URL |
-| `VITE_FORCE_CAMERA_PROXY` | frontend | Always use `/api/camera/stream` |
+| `VITE_FORCE_CAMERA_PROXY` | frontend | Always use `VITE_API_BASE_URL/api/camera/stream` |
 | `VITE_FRONTEND_EVENT_LOGGING` | frontend | Set `false` when another writer logs events |
+| `VITE_ROVER_ID` | frontend | Default rover ID shown in top status bar |
+| `VITE_MAP_TILE_URL` | frontend | Dark Leaflet tile URL template for `/map` |
+| `VITE_USE_MOCK_DATA` | frontend | `true` enables mock captures & pose simulation |
 | `PORT` | backend | Default `3001` |
 | `CAMERA_STREAM_URL` | backend | Upstream MJPEG URL for the proxy |
 | `NODE_ENV` | backend | `production` serves `frontend/dist` |
@@ -181,14 +186,99 @@ The main panel has a **Camera | 3D rover** toggle, and the dashboard remembers y
 
 **Other notes**
 - The 3D view requires WebGL. If WebGL is unavailable, for example because hardware acceleration is disabled, a fallback message is shown.
-- `prefers-reduced-motion` turns off sonar pulses, dust drift, label bobbing, camera transitions, auto-rotation, and the card tilt effect.
+- `prefers-reduced-motion` disables transitions and animations across the console as well as 3D particle motion.
 - To tune the 3D view (bloom, particle counts, trail length, transition speed, cleared radius), edit `ROVER3D` in `constants.js`.
-
-The rest of the UI also uses a 3D style built only from CSS: glass panels with depth shadows, a pointer-driven tilt on cards (desktop only), a perspective grid backdrop, raised status badges, and recessed gauges.
 
 ---
 
-## 8. Configuration
+## 8. LoRa link mode, Images (`/images`), and Localisation (`/map`)
+
+### LoRa-aware link mode & automatic failover
+The console supports `WIFI` and `LORA` link modes (overridable in the top bar and persisted in `localStorage`):
+- **Normal network (`WIFI`):** live telemetry arrives over the Raspberry Pi WebSocket (`/ws`) and live video streams via MJPEG.
+- **Automatic failover (`WIFI → LORA`):** if the Raspberry Pi WebSocket drops for > `2.5 s` (`LORA_FAILOVER_GRACE_MS`), or `/rover/status/link` reports `"lora"`, or packet intervals exceed `3000 ms`, the dashboard transitions smoothly to `LORA` mode without wiping sensor readings.
+- **In `LORA` mode:** the MJPEG stream is closed and replaced by a still-capture status card showing a 5-second capture cadence indicator (`LORA_CAPTURE_INTERVAL_MS`), optional Pi buffer queue count (`bufferedImages`), and LoRa link metrics (`rssi`, `snr`, `packetLoss`, `spreadingFactor`). The stale threshold expands from `10 s` to `45 s`.
+- **Network recovery (`LORA → WIFI`):** when the Pi WebSocket returns to `live`, the dashboard transitions back to `WIFI` mode and queries `${PI_BASE_URL}/captures/pending` (or `${VITE_API_BASE_URL}/api/captures/pending`) to pull any 5-second still captures buffered on the Raspberry Pi during the outage (in addition to captures uploaded to Firestore `images` with `source: "pi-sync"`).
+
+### RTDB telemetry & command schema
+```json
+{
+  "rover": {
+    "status": {
+      "connected": true,
+      "lastSeen": 1790000000000,
+      "link": "lora",
+      "roverId": "TRINETRA-M1",
+      "rssi": -88,
+      "snr": 7.5,
+      "packetLoss": 1.2,
+      "spreadingFactor": 9,
+      "bufferedImages": 4,
+      "captureIntervalS": 5
+    },
+    "pose": {
+      "lat": 19.0760,
+      "lon": 72.8777,
+      "heading": 142.5,
+      "speed": 0.45,
+      "fix": 2,
+      "sats": 10,
+      "hdop": 1.2,
+      "timestamp": 1790000000000
+    },
+    "history": {
+      "-pushId": { "lat": 19.0760, "lon": 72.8777, "heading": 142.5, "speed": 0.45, "fix": 2, "sats": 10, "hdop": 1.2, "timestamp": 1790000000000 }
+    },
+    "commands": {
+      "captureRequest": {
+        "requestedAt": 1790000000000,
+        "status": "pending"
+      }
+    }
+  }
+}
+```
+Clicking **Request capture** on `/images` writes `{ requestedAt, status: "pending" }` to `/rover/commands/captureRequest`. The ESP32/LoRa gateway can transition `status` through `"capturing"`, `"done"`, or `"failed"`.
+
+### Firestore `images` collection
+Still captures received over LoRa or Wi-Fi are read from Firestore `images` (ordered by `timestamp` descending, realtime listener on latest 50 + pagination):
+```json
+{
+  "timestamp": "<Firestore Timestamp or epoch ms>",
+  "url": "https://...",
+  "thumbB64": "<optional base64 JPEG>",
+  "width": 320,
+  "height": 240,
+  "source": "lora | wifi | pi-sync",
+  "label": "person",
+  "confidence": 0.91,
+  "bbox": [120, 80, 90, 160],
+  "lat": 19.0760,
+  "lon": 72.8777,
+  "note": "Sector B sweep",
+  "chunksReceived": 9,
+  "totalChunks": 12
+}
+```
+
+---
+
+## 9. Deploying to Vercel
+
+1. **Project settings**: create a Vercel project pointing at this repository with:
+   - **Root Directory**: `frontend`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+   - `frontend/vercel.json` provides the SPA rewrite (`/(.*) -> /index.html`) so `/images`, `/map`, `/events`, and `/control` work on browser refresh.
+2. **Environment variables**: set all `VITE_FIREBASE_*` keys plus `VITE_ROVER_ID`, `VITE_MAP_TILE_URL`, `VITE_FRONTEND_EVENT_LOGGING`, and `VITE_USE_MOCK_DATA=false` in Vercel Project Settings > Environment Variables.
+3. **Firebase Auth authorized domains**: in Firebase Console > Authentication > Settings > Authorized domains, add your Vercel domain (e.g. `your-app.vercel.app`) and any custom domain, otherwise sign-in will fail.
+4. **Camera stream over HTTPS**: Vercel serverless functions cannot keep long-lived MJPEG streams open, so deployed builds never fall back to `/api/camera/stream` on Vercel. Either:
+   - Expose the camera over HTTPS (e.g. Cloudflare Tunnel or ngrok) and set `/rover/camera/streamUrl` in RTDB to the `https://` URL, **or**
+   - Host `backend/` on a persistent Node host (Render, Railway, Fly.io) and set `VITE_API_BASE_URL=https://your-backend.example.com` and `VITE_FORCE_CAMERA_PROXY=true` in Vercel.
+
+---
+
+## 10. Configuration
 
 All thresholds and timeouts live in [`frontend/src/config/constants.js`](frontend/src/config/constants.js):
 
@@ -197,7 +287,7 @@ All thresholds and timeouts live in [`frontend/src/config/constants.js`](fronten
 | `TEMP_THRESHOLDS` | warning 40, danger 55 °C | Temperature card color |
 | `HUMIDITY_THRESHOLDS` | 10/20/80/90 % | Humidity card color |
 | `DISTANCE_MAX_CM` | 400 | Full scale of the distance bar |
-| `STALE_STATUS_MS` | 10000 | "Connection lost" banner threshold |
+| `STALE_STATUS_MS_BY_MODE` | WIFI 10s, LORA 45s | Per-link-mode "Link stale" banner threshold |
 | `STALE_DETECTION_MS` | 2000 | Hide old bounding boxes |
 | `PRIORITY_CLASSES` | `["person"]` | Classes that create events |
 | `DETECTION_COLORS` | person red, others blue | Overlay colors |

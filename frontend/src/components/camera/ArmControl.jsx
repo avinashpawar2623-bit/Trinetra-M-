@@ -1,23 +1,15 @@
 /**
  * ArmControl — Pi API /arm_control contract.
- *
- * Joint deltas are -1 / 0 / +1. Both pitch joints rest at their high stop
- * (shoulder at ARM_MAX 140, hanging down). UP sends -1 so the position steps
- * off that stop. DOWN sends +1 and does nothing until the joint has been lifted.
- *
- *   arm  — shoulder 1
- *   base — shoulder 2 (second pitch joint, Pi channel 0)
- *
- * Hold uses pointer capture. Leaving the button bounds does not release,
- * so a small finger slip cannot abort the move before the Pi receives it.
+ * Restyled in flat mission-control aesthetics while preserving hold/pointer-capture logic.
  */
 import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Circle, CircleDot, RotateCcw, RotateCw } from 'lucide-react';
 import { sendArmCommand } from '../../hooks/usePiApi';
 import { useKeybindings } from '../../hooks/useKeybindings';
 import { noteControlActivity, releaseToRemote, subscribeDashboardMode } from '../../lib/dashboardMode';
+import StatusTag from '../ui/StatusTag';
 
 const REPEAT_MS = 160;
-
 const ZERO = { base: 0, arm: 0, wrist: 0, clawJ: 0, claw: 0, rot: 0, speed: 5, reset: false };
 
 function makeCmd(overrides) {
@@ -39,42 +31,42 @@ const ROWS = [
     label: 'ROTATE',
     hint: 'Base spin',
     isRotate: true,
-    neg: { icon: '↺', label: 'CCW', bindKey: 'baseCCW', payload: makeCmd({ rot: -1 }) },
-    pos: { icon: '↻', label: 'CW', bindKey: 'baseCW', payload: makeCmd({ rot: +1 }) },
+    neg: { Icon: RotateCcw, label: 'CCW', bindKey: 'baseCCW', payload: makeCmd({ rot: -1 }) },
+    pos: { Icon: RotateCw, label: 'CW', bindKey: 'baseCW', payload: makeCmd({ rot: +1 }) },
   },
   {
     label: 'SHOULDER',
-    hint: 'Rests fully down — hold UP to lift',
-    neg: { icon: '▼', label: 'DOWN', bindKey: 'shoulderDown', payload: makeCmd({ arm: +1 }) },
-    pos: { icon: '▲', label: 'UP', bindKey: 'shoulderUp', payload: makeCmd({ arm: -1 }) },
+    hint: 'Hold UP to lift',
+    neg: { Icon: ChevronDown, label: 'DOWN', bindKey: 'shoulderDown', payload: makeCmd({ arm: +1 }) },
+    pos: { Icon: ChevronUp, label: 'UP', bindKey: 'shoulderUp', payload: makeCmd({ arm: -1 }) },
   },
   {
     label: 'SHOULDER 2',
-    hint: 'Second shoulder — hold UP to lift',
-    neg: { icon: '▼', label: 'DOWN', bindKey: 'elbowDown', payload: makeCmd({ base: +1 }) },
-    pos: { icon: '▲', label: 'UP', bindKey: 'elbowUp', payload: makeCmd({ base: -1 }) },
+    hint: 'Second pitch joint',
+    neg: { Icon: ChevronDown, label: 'DOWN', bindKey: 'elbowDown', payload: makeCmd({ base: +1 }) },
+    pos: { Icon: ChevronUp, label: 'UP', bindKey: 'elbowUp', payload: makeCmd({ base: -1 }) },
   },
   {
     label: 'WRIST',
     hint: '',
-    neg: { icon: '▼', label: 'DOWN', bindKey: 'wristDown', payload: makeCmd({ wrist: -1 }) },
-    pos: { icon: '▲', label: 'UP', bindKey: 'wristUp', payload: makeCmd({ wrist: +1 }) },
+    neg: { Icon: ChevronDown, label: 'DOWN', bindKey: 'wristDown', payload: makeCmd({ wrist: -1 }) },
+    pos: { Icon: ChevronUp, label: 'UP', bindKey: 'wristUp', payload: makeCmd({ wrist: +1 }) },
   },
   {
     label: 'CLAW JT',
     hint: '',
-    neg: { icon: '▼', label: 'DOWN', bindKey: 'gripperClose', payload: makeCmd({ clawJ: -1 }) },
-    pos: { icon: '▲', label: 'UP', bindKey: 'gripperOpen', payload: makeCmd({ clawJ: +1 }) },
+    neg: { Icon: ChevronDown, label: 'DOWN', bindKey: 'gripperClose', payload: makeCmd({ clawJ: -1 }) },
+    pos: { Icon: ChevronUp, label: 'UP', bindKey: 'gripperOpen', payload: makeCmd({ clawJ: +1 }) },
   },
   {
     label: 'GRIPPER',
     hint: '',
-    neg: { icon: '○', label: 'OPEN', bindKey: 'gripperOpen2', payload: makeCmd({ claw: -1 }) },
-    pos: { icon: '●', label: 'CLOSE', bindKey: 'gripperClose2', payload: makeCmd({ claw: +1 }) },
+    neg: { Icon: Circle, label: 'OPEN', bindKey: 'gripperOpen2', payload: makeCmd({ claw: -1 }) },
+    pos: { Icon: CircleDot, label: 'CLOSE', bindKey: 'gripperClose2', payload: makeCmd({ claw: +1 }) },
   },
 ];
 
-function ArmBtn({ label, icon, keyHint, held, disabled, onPress, onRelease }) {
+function ArmBtn({ label, Icon, keyHint, held, disabled, onPress, onRelease }) {
   const ref = useRef(null);
 
   function pointerDown(e) {
@@ -102,32 +94,15 @@ function ArmBtn({ label, icon, keyHint, held, disabled, onPress, onRelease }) {
       onPointerUp={pointerUp}
       onPointerCancel={pointerUp}
       onContextMenu={(e) => e.preventDefault()}
-      style={{
-        flex: 1,
-        minHeight: 48,
-        background: held
-          ? 'linear-gradient(145deg, #3b1d8a 0%, #2d1570 100%)'
-          : 'linear-gradient(145deg, #1a1a2e 0%, #12122a 100%)',
-        border: held ? '1px solid #7c3aed' : '1px solid #2a2a4a',
-        borderRadius: 10,
-        color: held ? '#c4b5fd' : '#e2e8f0',
-        fontSize: 11,
-        fontWeight: 700,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 1,
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-        touchAction: 'none',
-        padding: '6px 4px',
-        boxShadow: held ? '0 0 14px rgba(109,40,217,0.6)' : '0 2px 6px rgba(0,0,0,0.3)',
-      }}
+      className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[2px] border px-2 py-1 font-mono text-[11px] font-medium select-none touch-none ${
+        held
+          ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+          : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)] hover:border-[var(--muted)]'
+      } disabled:cursor-not-allowed disabled:opacity-35`}
     >
-      <span style={{ fontSize: 15, lineHeight: 1 }}>{icon}</span>
-      <span>{label}{keyHint ? ` ${keyHint}` : ''}</span>
+      <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+      <span>{label}</span>
+      {keyHint && <span className="text-[10px] text-[var(--muted)]">{keyHint}</span>}
     </button>
   );
 }
@@ -162,7 +137,14 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
       }
       if (payload.rot) rotateSpeed = payload.speed;
     }
-    if (rotateSpeed != null && merged.base === 0 && merged.arm === 0 && merged.wrist === 0 && merged.clawJ === 0 && merged.claw === 0) {
+    if (
+      rotateSpeed != null &&
+      merged.base === 0 &&
+      merged.arm === 0 &&
+      merged.wrist === 0 &&
+      merged.clawJ === 0 &&
+      merged.claw === 0
+    ) {
       merged.speed = rotateSpeed;
     }
     return merged;
@@ -269,56 +251,46 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
   const moving = heldIds.size > 0;
 
   return (
-    <div className="arm-dock" style={{ userSelect: 'none', touchAction: 'none' }} aria-label="Rover arm controls">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <span style={{
-          width: 8, height: 8, borderRadius: '50%',
-          background: onlineOk ? '#16a34a' : '#64748b',
-          boxShadow: onlineOk ? '0 0 8px #16a34a' : 'none',
-        }} />
-        <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.12em', color: '#e2e8f0' }}>
-          ARM
-        </div>
-        <span style={{ marginLeft: 'auto', fontSize: 10, fontFamily: 'monospace', color: moving ? '#c4b5fd' : '#64748b' }}>
-          {disabled ? 'PAUSED' : moving ? 'MOVING' : 'HOLD A JOINT'}
+    <div
+      className="space-y-2 rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-2.5 select-none touch-none"
+      aria-label="Rover arm controls"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-1.5">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
+          Manipulator Arm
         </span>
-        <button
-          type="button"
-          tabIndex={-1}
-          title="Give control back to the physical remote"
-          onClick={() => {
-            stopHold();
-            releaseToRemote().catch(() => {});
-          }}
-          style={{
-            padding: '4px 8px',
-            background: '#7f1d1d',
-            color: '#fecaca',
-            border: '1px solid #b91c1c',
-            borderRadius: 6,
-            cursor: 'pointer',
-            fontSize: 11,
-            fontWeight: 700,
-          }}
-        >
-          Release
-        </button>
+        <div className="flex items-center gap-2">
+          <StatusTag
+            status={disabled ? 'offline' : moving ? 'accent' : onlineOk ? 'nominal' : 'unknown'}
+            label={disabled ? 'PAUSED' : moving ? 'MOVING' : onlineOk ? 'ONLINE' : 'IDLE'}
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            title="Give control back to the physical remote"
+            onClick={() => {
+              stopHold();
+              releaseToRemote().catch(() => {});
+            }}
+            className="rounded-[2px] border border-[var(--danger)]/60 bg-[var(--alert-bg)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--danger)] hover:bg-[var(--danger)] hover:text-[var(--bg)]"
+          >
+            Release
+          </button>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="space-y-1.5">
         {ROWS.map((row, ri) => (
-          <div key={row.label}>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 3 }}>
-              <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', color: ri === 1 || ri === 2 ? '#6ee7b7' : '#94a3b8' }}>
+          <div key={row.label} className="space-y-1">
+            <div className="flex items-baseline justify-between">
+              <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-[var(--muted)]">
                 {row.label}
               </span>
-              {row.hint && (
-                <span style={{ fontSize: 9, color: '#64748b' }}>{row.hint}</span>
-              )}
+              {row.hint && <span className="font-mono text-[10px] text-[var(--muted)]">{row.hint}</span>}
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="flex gap-1.5">
               <ArmBtn
-                icon={row.neg.icon}
+                Icon={row.neg.Icon}
                 label={row.neg.label}
                 keyHint={fmtKey(bindings[row.neg.bindKey])}
                 held={heldIds.has(`${ri}-0`)}
@@ -327,7 +299,7 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
                 onRelease={() => stopHold(`${ri}-0`)}
               />
               <ArmBtn
-                icon={row.pos.icon}
+                Icon={row.pos.Icon}
                 label={row.pos.label}
                 keyHint={fmtKey(bindings[row.pos.bindKey])}
                 held={heldIds.has(`${ri}-1`)}
@@ -337,8 +309,8 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
               />
             </div>
             {ri === 0 && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 10, color: '#94a3b8' }}>
-                SPIN
+              <label className="flex items-center gap-2 pt-0.5 font-mono text-[10px] text-[var(--muted)]">
+                <span>SPIN</span>
                 <input
                   type="range"
                   min={1}
@@ -350,9 +322,9 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
                     setRotSpeed(v);
                     rotSpeedRef.current = v;
                   }}
-                  style={{ flex: 1, accentColor: '#6d28d9' }}
+                  className="speed-slider"
                 />
-                <span style={{ fontFamily: 'monospace', color: '#c4b5fd', width: 12 }}>{rotSpeed}</span>
+                <span className="w-4 text-right text-[var(--accent)]">{rotSpeed}</span>
               </label>
             )}
           </div>
@@ -364,18 +336,7 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
         tabIndex={-1}
         onClick={handleReset}
         disabled={disabled}
-        style={{
-          width: '100%',
-          marginTop: 8,
-          padding: '8px 0',
-          borderRadius: 10,
-          border: '1px solid #2a2a4a',
-          background: '#12122a',
-          color: '#94a3b8',
-          fontSize: 11,
-          fontWeight: 700,
-          cursor: 'pointer',
-        }}
+        className="w-full rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] py-1.5 font-mono text-[11px] font-medium text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)] disabled:opacity-35"
       >
         Reset arm to rest
       </button>

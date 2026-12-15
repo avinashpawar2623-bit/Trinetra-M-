@@ -1,5 +1,5 @@
 /**
- * Pure helpers that map sensor values to severity levels and Tailwind tones.
+ * Pure helpers that map sensor values to severity levels and UI tokens.
  * Levels: 'normal' | 'warning' | 'danger' | 'unknown'
  */
 import {
@@ -13,28 +13,32 @@ import {
 
 export const TONES = {
   normal: {
-    text: 'text-emerald-400',
-    bg: 'bg-emerald-500',
-    soft: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300',
-    glow: 'rgb(52 211 153 / 0.45)',
+    text: 'text-[var(--ok)]',
+    bg: 'bg-[var(--ok)]',
+    color: 'var(--ok)',
+    status: 'nominal',
+    label: 'NOMINAL',
   },
   warning: {
-    text: 'text-amber-400',
-    bg: 'bg-amber-500',
-    soft: 'bg-amber-500/10 border-amber-500/40 text-amber-300',
-    glow: 'rgb(251 191 36 / 0.5)',
+    text: 'text-[var(--warn)]',
+    bg: 'bg-[var(--warn)]',
+    color: 'var(--warn)',
+    status: 'warn',
+    label: 'WARN',
   },
   danger: {
-    text: 'text-red-400',
-    bg: 'bg-red-500',
-    soft: 'bg-red-500/10 border-red-500/40 text-red-300',
-    glow: 'rgb(248 113 113 / 0.6)',
+    text: 'text-[var(--danger)]',
+    bg: 'bg-[var(--danger)]',
+    color: 'var(--danger)',
+    status: 'alarm',
+    label: 'ALARM',
   },
   unknown: {
-    text: 'text-slate-400',
-    bg: 'bg-slate-500',
-    soft: 'bg-slate-500/10 border-slate-600 text-slate-400',
-    glow: 'transparent',
+    text: 'text-[var(--muted)]',
+    bg: 'bg-[var(--muted)]',
+    color: 'var(--muted)',
+    status: 'unknown',
+    label: 'NO DATA',
   },
 };
 
@@ -69,18 +73,12 @@ export function batteryLevel(b) {
 
 /**
  * Whether the rover is online, based on lastSeen vs. the CLIENT clock.
- *
- * Clock-skew caveat: lastSeen is produced by the ESP32 (typically NTP-synced)
- * while `now` is the browser's clock. If either clock drifts, the computed age
- * is wrong: a fast client clock causes false "connection lost" banners, a slow
- * one hides real outages. Keep both devices NTP-synced, or have the ESP32 write
- * RTDB's server timestamp ({".sv": "timestamp"}) and compare against
- * `serverTimeOffset` from /.info/serverTimeOffset for higher accuracy.
+ * Accepts per-mode stale threshold (`staleMs`, defaults to STALE_STATUS_MS).
  */
-export function isRoverOnline(status, now) {
-  if (!status || status.lastSeen === null) return false;
+export function isRoverOnline(status, now, staleMs = STALE_STATUS_MS) {
+  if (!status || status.lastSeen === null || status.lastSeen === undefined) return false;
   if (status.connected === false) return false;
-  return now - status.lastSeen <= STALE_STATUS_MS;
+  return now - status.lastSeen <= staleMs;
 }
 
 export function formatAge(ms) {

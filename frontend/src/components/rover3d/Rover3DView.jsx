@@ -150,14 +150,14 @@ export default function Rover3DView({ sensors, online, detections, fresh, lastSe
 
   if (unsupported) {
     return (
-      <div className="flex items-center justify-center rounded-lg bg-slate-900 p-6 text-center text-sm text-slate-400" style={{ aspectRatio: CAMERA_ASPECT_RATIO }}>
+      <div className="flex items-center justify-center rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-6 text-center font-mono text-xs text-[var(--muted)]" style={{ aspectRatio: CAMERA_ASPECT_RATIO }}>
         3D view needs WebGL, which is unavailable in this browser or disabled by hardware acceleration settings.
       </div>
     );
   }
 
   return (
-    <div ref={frameRef} className="relative min-h-[22rem] w-full overflow-hidden rounded-lg bg-[#05080f] sm:min-h-0" style={{ aspectRatio: CAMERA_ASPECT_RATIO }}>
+    <div ref={frameRef} className="relative min-h-[22rem] w-full overflow-hidden rounded-[2px] border border-[var(--line)] bg-[var(--viewport-bg)] sm:min-h-0" style={{ aspectRatio: CAMERA_ASPECT_RATIO }}>
       <div ref={mountRef} className="absolute inset-0" onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} />
       <Rover3DToolbar
         preset={preset}

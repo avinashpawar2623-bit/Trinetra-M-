@@ -1,3 +1,4 @@
+import { USE_MOCK_DATA } from '../../config/constants';
 import { firebaseConfigError } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
 import LoadingState from '../layout/LoadingState';
@@ -13,8 +14,15 @@ export default function AuthGate({ children }) {
   const { user, role, loading, sessionError } = useAuth();
 
   if (firebaseConfigError) {
+    if (USE_MOCK_DATA) {
+      return children({
+        user: { uid: 'mock-operator', email: 'sim-operator@local' },
+        role: 'admin',
+        sessionError: null,
+      });
+    }
     return (
-      <main className="flex min-h-screen items-center justify-center p-4">
+      <main className="flex min-h-screen items-center justify-center bg-[var(--bg)] p-4">
         <div className="w-full max-w-lg">
           <ErrorState title="Firebase is not configured" message={firebaseConfigError} />
         </div>

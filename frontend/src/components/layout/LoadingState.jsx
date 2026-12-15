@@ -1,11 +1,13 @@
 export default function LoadingState({ label = 'Loading…', fullScreen = false }) {
   return (
     <div
-      className={`flex items-center justify-center gap-3 text-slate-400 ${fullScreen ? 'min-h-screen' : 'py-8'}`}
+      className={`flex items-center justify-center gap-2.5 font-mono text-xs text-[var(--muted)] ${
+        fullScreen ? 'min-h-screen bg-[var(--bg)]' : 'py-6'
+      }`}
       role="status"
     >
-      <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-600 border-t-emerald-400" />
-      <span className="text-sm">{label}</span>
+      <span className="inline-block h-3 w-3 animate-spin rounded-[1px] border border-[var(--line)] border-t-[var(--accent)]" />
+      <span>{label}</span>
     </div>
   );
 }

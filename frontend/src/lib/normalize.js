@@ -1,6 +1,7 @@
 /**
- * Normalizers for raw RTDB payloads. They coerce types defensively so
- * components can rely on: boolean | null, number | null, or NO_ECHO.
+ * Normalizers for raw RTDB and Pi WebSocket payloads.
+ * They coerce types defensively so components can rely on:
+ * boolean | null, number | null, or NO_ECHO.
  */
 import { NO_ECHO } from '../config/constants';
 
@@ -29,12 +30,24 @@ export function normalizeSensors(raw) {
     mq2: toBool(raw.mq2),
     mq6: toBool(raw.mq6),
     flame: toBool(raw.flame),
+    pump: toBool(raw.pump),
+    pumpFault: toBool(raw.pumpFault),
+    pumpRuntimeS: toNumber(raw.pumpRuntimeS),
     distanceFront: toDistance(raw.distanceFront),
     distanceRear: toDistance(raw.distanceRear),
     temperature: toNumber(raw.temperature),
     humidity: toNumber(raw.humidity),
     battery: toNumber(raw.battery),
+    updatedAt: toNumber(raw.updatedAt),
   };
+}
+
+export function normalizeLinkMode(value) {
+  if (typeof value !== 'string') return null;
+  const upper = value.trim().toUpperCase();
+  if (upper === 'WIFI' || upper === 'WI-FI') return 'WIFI';
+  if (upper === 'LORA' || upper === 'LO-RA') return 'LORA';
+  return null;
 }
 
 export function normalizeStatus(raw) {
@@ -42,6 +55,56 @@ export function normalizeStatus(raw) {
   return {
     connected: toBool(raw.connected),
     lastSeen: toNumber(raw.lastSeen),
+    link: normalizeLinkMode(raw.link),
+    roverId: typeof raw.roverId === 'string' && raw.roverId.trim() ? raw.roverId.trim() : null,
+    rssi: toNumber(raw.rssi),
+    snr: toNumber(raw.snr),
+    packetLoss: toNumber(raw.packetLoss),
+    spreadingFactor: toNumber(raw.spreadingFactor ?? raw.sf),
+    bufferedImages: toNumber(raw.bufferedImages ?? raw.buffered_images),
+    captureIntervalS: toNumber(raw.captureIntervalS ?? raw.capture_interval_s),
+  };
+}
+
+export function normalizePose(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const lat = toNumber(raw.lat);
+  const lon = toNumber(raw.lon);
+  const headingRaw = toNumber(raw.heading);
+  const heading = headingRaw === null ? null : ((headingRaw % 360) + 360) % 360;
+  const speed = toNumber(raw.speed);
+  const sats = toNumber(raw.sats);
+  const hdop = toNumber(raw.hdop);
+  const timestamp = toNumber(raw.timestamp);
+
+  let hasFix = false;
+  let fixLabel = 'NO FIX';
+  if (typeof raw.fix === 'boolean') {
+    hasFix = raw.fix;
+    fixLabel = raw.fix ? 'FIX' : 'NO FIX';
+  } else if (typeof raw.fix === 'number') {
+    hasFix = raw.fix > 0;
+    fixLabel = raw.fix === 0 ? 'NO FIX' : raw.fix === 1 ? '2D FIX' : raw.fix === 2 ? '3D FIX' : raw.fix >= 3 ? 'RTK/DGPS' : 'FIX';
+  } else if (typeof raw.fix === 'string') {
+    const s = raw.fix.trim().toUpperCase();
+    hasFix = Boolean(s && s !== '0' && s !== 'NONE' && s !== 'NO FIX' && s !== 'FALSE');
+    fixLabel = s || (hasFix ? 'FIX' : 'NO FIX');
+  } else if (lat !== null && lon !== null && (lat !== 0 || lon !== 0)) {
+    hasFix = true;
+    fixLabel = 'FIX';
+  }
+
+  return {
+    lat,
+    lon,
+    heading,
+    speed,
+    fix: hasFix,
+    fixLabel,
+    rawFix: raw.fix ?? null,
+    sats,
+    hdop,
+    timestamp,
   };
 }
 
@@ -78,15 +141,7 @@ export function normalizeCamera(raw) {
 }
 
 // ── Pi FastAPI normalizers ────────────────────────────────────────────────────
-// The Pi sends different field names than the Firebase schema.
-// These remap Pi payloads → the shape components already expect.
 
-/**
- * Normalizes the Pi /ws sensor payload into the same shape as normalizeSensors().
- * Pi fields:  mq2, mq6, flame, dist1_cm, dist2_cm, temp_c, humidity, fps
- * Output:     mq2, mq6, flame, distanceFront, distanceRear, temperature, humidity, fps
- * -1 from Pi means "no reading" — treat the same as null/NO_ECHO.
- */
 export function normalizePiSensors(raw) {
   if (!raw || typeof raw !== 'object') return null;
 
@@ -122,7 +177,6 @@ function optionalBool(raw, keys) {
   for (const key of keys) {
     if (raw[key] !== undefined && raw[key] !== null) return toBool(raw[key]);
   }
-  // Return null (not undefined) so === comparisons work predictably in consumers.
   return null;
 }
 
@@ -136,28 +190,21 @@ function optionalNumber(raw, keys) {
   return undefined;
 }
 
-/**
- * Synthesises rover status from the Pi /ws payload.
- * esp_connected == true means the ESP32 rover is reachable.
- * lastSeen is set to the current browser time on every message.
- */
 export function normalizePiStatus(raw) {
   if (!raw || typeof raw !== 'object') return null;
   return {
     connected: toBool(raw.esp_connected),
     lastSeen: Date.now(),
+    link: normalizeLinkMode(raw.link),
+    rssi: toNumber(raw.rssi),
+    snr: toNumber(raw.snr),
+    packetLoss: toNumber(raw.packetLoss ?? raw.packet_loss),
+    spreadingFactor: toNumber(raw.spreadingFactor ?? raw.sf),
+    bufferedImages: toNumber(raw.bufferedImages ?? raw.buffered_images),
+    captureIntervalS: toNumber(raw.captureIntervalS ?? raw.capture_interval_s),
   };
 }
 
-/**
- * Normalizes Pi YOLO detection objects.
- * Pi sends: { objects: [{class: string, conf: float}, ...] }
- * The detections hook expects: { timestamp, frameWidth, frameHeight, objects: [{label, confidence, bbox}] }
- * Pi does NOT send bboxes (the /ws endpoint only has class + conf),
- * so bbox is set to [0, 0, 0, 0] — the DetectionOverlay will draw nothing
- * but DetectionSummary will still show the class list correctly.
- * If the Pi sends a full bbox in future, add it here.
- */
 export function normalizePiDetections(raw) {
   if (!raw) return null;
   const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.objects) ? raw.objects : []);

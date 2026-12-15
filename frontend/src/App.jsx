@@ -1,58 +1,45 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AuthGate from './components/auth/AuthGate';
-import LogoutButton from './components/auth/LogoutButton';
 import Unauthorized from './components/auth/Unauthorized';
+import AppShell from './components/ui/AppShell';
+import LoadingState from './components/layout/LoadingState';
 import Dashboard from './pages/Dashboard';
 import { canControlRover } from './lib/rbac';
 
+const ImagesPage = lazy(() => import('./pages/ImagesPage'));
+const MapPage = lazy(() => import('./pages/MapPage'));
+const EventsPage = lazy(() => import('./pages/EventsPage'));
 const ControllerScreen = lazy(() => import('./pages/ControllerScreen'));
 
-function usePath() {
-  const [path, setPath] = useState(() => window.location.pathname);
-
-  useEffect(() => {
-    const onPop = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
-  function navigate(event, to) {
-    if (event && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button)) return;
-    event?.preventDefault();
-    if (window.location.pathname !== to) window.history.pushState({}, '', to);
-    setPath(to);
-  }
-
-  return { path, navigate };
-}
-
 export default function App() {
-  const { path, navigate } = usePath();
-
   return (
-    <>
-      <div className="app-backdrop" aria-hidden="true" />
+    <BrowserRouter>
       <AuthGate>
-        {({ user, role, sessionError }) => {
-          const actions = <LogoutButton email={user.email} />;
-          if (path === '/control') {
-            if (!canControlRover(role)) return <Unauthorized onBack={(event) => navigate(event, '/')} />;
-            return (
-              <Suspense fallback={null}>
-                <ControllerScreen user={user} navigate={navigate} />
-              </Suspense>
-            );
-          }
-          return (
-            <Dashboard
-              headerActions={actions}
-              role={role}
-              navigate={navigate}
-              sessionError={sessionError}
-            />
-          );
-        }}
+        {({ user, role, sessionError }) => (
+          <AppShell user={user} role={role} sessionError={sessionError}>
+            <Suspense fallback={<LoadingState label="Loading module…" />}>
+              <Routes>
+                <Route path="/" element={<Dashboard role={role} />} />
+                <Route path="/images" element={<ImagesPage />} />
+                <Route path="/map" element={<MapPage />} />
+                <Route path="/events" element={<EventsPage />} />
+                <Route
+                  path="/control"
+                  element={
+                    canControlRover(role) ? (
+                      <ControllerScreen />
+                    ) : (
+                      <Unauthorized />
+                    )
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </AppShell>
+        )}
       </AuthGate>
-    </>
+    </BrowserRouter>
   );
 }

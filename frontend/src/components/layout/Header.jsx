@@ -1,26 +1,24 @@
 import { formatAge } from '../../lib/levels';
+import StatusTag from '../ui/StatusTag';
 
-/** Top bar: brand, role, monitoring links, and account actions. */
+/** Flat legacy header kept for reference; TopBar is the active shell header. */
 export default function Header({ online, lastSeen, now, actions, role, navigate, link }) {
   const admin = role === 'admin';
   return (
-    <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <header className="border-b border-[var(--line)] bg-[var(--panel)]">
+      <div className="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2">
         <div className="flex items-center gap-3">
-          <span className={`h-3 w-3 rounded-full ${online ? 'bg-emerald-400 shadow-[0_0_10px] shadow-emerald-400' : 'bg-red-500'}`} />
-          <div>
-            <h1 className="text-lg font-bold tracking-[0.3em] text-slate-100">TRINETRA</h1>
-            <p className="text-xs text-slate-500">
-              Disaster-response rover · {link || 'link unknown'} · {lastSeen ? `last seen ${formatAge(now - lastSeen)}` : 'awaiting telemetry'}
-            </p>
-          </div>
+          <StatusTag status={online ? 'nominal' : 'offline'} label="TRINETRA-M" />
+          <p className="font-mono text-xs text-[var(--muted)]">
+            {link || 'link unknown'} · {lastSeen ? `last seen ${formatAge(now - lastSeen)}` : 'awaiting telemetry'}
+          </p>
         </div>
         <nav className="flex flex-wrap items-center gap-2 text-xs" aria-label="Dashboard">
-          <a className="rounded-md px-2 py-1 text-slate-300 hover:bg-slate-800" href="/" onClick={(event) => navigate?.(event, '/')}>Monitor</a>
+          <a className="rounded-[2px] px-2 py-1 text-[var(--text)] hover:bg-[var(--panel-2)]" href="/" onClick={(event) => navigate?.(event, '/')}>Monitor</a>
           {admin && (
-            <a className="rounded-md px-2 py-1 text-slate-300 hover:bg-slate-800" href="/control" onClick={(event) => navigate?.(event, '/control')}>Controller</a>
+            <a className="rounded-[2px] px-2 py-1 text-[var(--text)] hover:bg-[var(--panel-2)]" href="/control" onClick={(event) => navigate?.(event, '/control')}>Controller</a>
           )}
-          {role && <span className="rounded bg-slate-800 px-2 py-1 font-semibold uppercase tracking-wide text-slate-400">{role}</span>}
+          {role && <span className="border border-[var(--line)] bg-[var(--panel-2)] px-2 py-0.5 font-mono text-[10px] uppercase text-[var(--muted)]">{role}</span>}
           {actions}
         </nav>
       </div>

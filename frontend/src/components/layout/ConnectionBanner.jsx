@@ -1,33 +1,32 @@
+import { STALE_STATUS_MS } from '../../config/constants';
 import { formatAge, isRoverOnline } from '../../lib/levels';
 
 /**
- * Sticky warning shown when the rover hasn't reported within STALE_STATUS_MS.
- * `now` comes from useNow(), so this re-evaluates every second even if no
- * new data arrives (the whole point: silence is what indicates the outage).
+ * Thin warning bar shown when the rover hasn't reported within the link-mode threshold.
+ * Uses flat styling (no backdrop-blur, no glowing animations).
  */
-export default function ConnectionBanner({ status, loading, now }) {
-  if (loading || isRoverOnline(status, now)) return null;
+export default function ConnectionBanner({ status, loading, now, staleMs = STALE_STATUS_MS, linkMode = 'WIFI' }) {
+  if (loading || isRoverOnline(status, now, staleMs)) return null;
 
   let detail;
-  if (!status || status.lastSeen === null) {
-    detail = 'No status has been received from the rover yet.';
+  if (!status || status.lastSeen === null || status.lastSeen === undefined) {
+    detail = 'Awaiting initial telemetry packet.';
   } else if (status.connected === false) {
-    detail = `Rover reports disconnected. Last seen ${formatAge(now - status.lastSeen)}.`;
+    detail = `Rover reports disconnected. Last packet ${formatAge(now - status.lastSeen)}.`;
   } else {
-    detail = `No update for ${formatAge(now - status.lastSeen).replace(' ago', '')}. Last seen ${new Date(status.lastSeen).toLocaleTimeString()}.`;
+    detail = `No telemetry for ${formatAge(now - status.lastSeen).replace(' ago', '')} (${linkMode} timeout ${Math.round(staleMs / 1000)}s).`;
   }
 
   return (
     <div
       role="alert"
-      className="sticky top-0 z-30 flex items-center gap-3 border-b border-red-500/50 bg-red-600/90 px-4 py-2.5 text-sm text-white backdrop-blur"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--warn)]/60 bg-[var(--warn-bg)] px-3 py-1 font-mono text-[11px] text-[var(--warn-text)]"
     >
-      <span className="relative flex h-3 w-3 shrink-0">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-        <span className="relative inline-flex h-3 w-3 rounded-full bg-white" />
-      </span>
-      <span className="font-semibold">Connection lost</span>
-      <span className="text-red-100">{detail}</span>
+      <div className="flex items-center gap-2">
+        <span className="inline-block h-2 w-2 shrink-0 bg-[var(--warn)]" aria-hidden="true" />
+        <span className="font-semibold uppercase tracking-[0.08em] text-[var(--warn)]">LINK STALE</span>
+        <span>{detail}</span>
+      </div>
     </div>
   );
 }

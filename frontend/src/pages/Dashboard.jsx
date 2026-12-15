@@ -5,10 +5,10 @@ import { useDetections } from '../hooks/useDetections';
 import { useEventLogger } from '../hooks/useEventLogger';
 import { useNow } from '../hooks/useNow';
 import { usePiApi } from '../hooks/usePiApi';
+import { useLinkMode } from '../hooks/useLinkMode';
+import { useSensorHistory } from '../hooks/useSensorHistory';
 import { canControlRover } from '../lib/rbac';
 import { isRoverOnline } from '../lib/levels';
-import Header from '../components/layout/Header';
-import ConnectionBanner from '../components/layout/ConnectionBanner';
 import LoadingState from '../components/layout/LoadingState';
 import ErrorState from '../components/layout/ErrorState';
 import GasFlamePanel from '../components/sensors/GasFlamePanel';
@@ -18,65 +18,80 @@ import WaterPumpCard from '../components/sensors/WaterPumpCard';
 import EventLog from '../components/events/EventLog';
 import SystemHealth from '../components/layout/SystemHealth';
 import SensorDebugPanel from '../components/layout/SensorDebugPanel';
-import SettingsPanel from '../components/SettingsPanel';
 import Cockpit from '../components/operate/Cockpit';
+import Panel from '../components/ui/Panel';
 
-export default function Dashboard({ headerActions, role, navigate, sessionError }) {
+export default function Dashboard({ role }) {
   const sensors = useRoverSensors();
   const status = useRoverStatus();
   const detections = useDetections();
   const { link, diagnostics } = usePiApi();
+  const linkInfo = useLinkMode();
   const now = useNow();
-  const online = isRoverOnline(status.data, now);
+  const online = isRoverOnline(status.data, now, linkInfo.staleStatusMs);
   const [camera, setCamera] = useState(null);
   const showController = canControlRover(role);
+  const { series, stats } = useSensorHistory(sensors.data);
 
   useEventLogger({ detections: detections.data, sensors: sensors.data });
 
   return (
-    <div className="min-h-screen">
-      <SettingsPanel />
-      <ConnectionBanner status={status.data} loading={status.loading} now={now} />
-      <Header
-        online={online}
-        lastSeen={status.data?.lastSeen}
-        now={now}
-        actions={headerActions}
-        role={role}
-        navigate={navigate}
-        link={link}
-      />
+    <div className="space-y-3">
+      <Cockpit onStreamStatus={setCamera} controls={showController} />
 
-      <main className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4">
-        {sessionError && <ErrorState title="Session" message={sessionError} />}
-        <Cockpit onStreamStatus={setCamera} controls={showController} />
-
-        <section id="sensors" className="sensor-strip">
+      {(status.error || sensors.error) && (
+        <div className="grid gap-3 md:grid-cols-2">
           {status.error && <ErrorState title="Status feed error" message={status.error} />}
           {sensors.error && <ErrorState title="Sensor feed error" message={sensors.error} />}
-          <GasFlamePanel sensors={sensors.data} online={status.loading ? null : online} />
-          <WaterPumpCard sensors={sensors.data} link={link} now={now} />
-          <DistancePanel sensors={sensors.data} />
-          {sensors.loading ? (
-            <div className="card"><LoadingState label="Waiting for sensor data…" /></div>
-          ) : (
-            <ClimatePanel sensors={sensors.data} />
-          )}
-        </section>
+        </div>
+      )}
 
-        <details className="card">
-          <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Log and diagnostics
-          </summary>
-          <div className="mt-3 grid gap-4 lg:grid-cols-2">
-            <EventLog now={now} />
-            <div className="space-y-4">
-              <SystemHealth link={link} diagnostics={diagnostics} camera={camera} />
-              <SensorDebugPanel sensors={sensors.data} diagnostics={diagnostics} />
-            </div>
-          </div>
-        </details>
-      </main>
+      {/* Asymmetric 12-column telemetry layout */}
+      <section id="sensors" className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-5">
+          <GasFlamePanel
+            sensors={sensors.data}
+            online={status.loading ? null : online}
+            gasHistory={series.gas}
+          />
+          <DistancePanel
+            sensors={sensors.data}
+            history={series}
+            stats={stats}
+          />
+        </div>
+
+        <div className="space-y-3 lg:col-span-7">
+          {sensors.loading && !sensors.data ? (
+            <Panel title="Environmental & Power Telemetry">
+              <LoadingState label="Awaiting sensor telemetry…" />
+            </Panel>
+          ) : (
+            <ClimatePanel
+              sensors={sensors.data}
+              history={series}
+              stats={stats}
+            />
+          )}
+          <WaterPumpCard sensors={sensors.data} link={link} now={now} />
+        </div>
+      </section>
+
+      {/* Bottom diagnostics & event log row (7/5 split) */}
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <EventLog now={now} maxHeightClass="max-h-[20rem]" />
+        </div>
+        <div className="space-y-3 lg:col-span-5">
+          <SystemHealth
+            link={link}
+            diagnostics={diagnostics}
+            camera={camera}
+            linkInfo={linkInfo}
+          />
+          <SensorDebugPanel sensors={sensors.data} diagnostics={diagnostics} />
+        </div>
+      </section>
     </div>
   );
 }

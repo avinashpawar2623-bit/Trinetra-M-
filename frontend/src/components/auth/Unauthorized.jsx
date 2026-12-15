@@ -1,17 +1,36 @@
+import { Link } from 'react-router-dom';
+import Panel from '../ui/Panel';
+
 export default function Unauthorized({ onBack }) {
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-lg items-center px-4">
-      <section className="card space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">Access denied</p>
-        <h1 className="text-xl font-semibold text-slate-100">The rover controller is limited to administrators</h1>
-        <p className="text-sm leading-relaxed text-slate-400">
-          This account can monitor sensors, the camera, detections, fire status, and event history.
-          It cannot send motor commands or open controller settings.
-        </p>
-        <a href="/" onClick={onBack} className="inline-block text-sm font-semibold text-emerald-300">
-          Return to monitoring
-        </a>
-      </section>
+    <main className="mx-auto flex min-h-[60vh] max-w-lg items-center px-4">
+      <Panel title="Access Restricted" meta="ROLE: VIEWER">
+        <div className="space-y-3">
+          <h1 className="text-sm font-semibold text-[var(--text)]">
+            Rover motion control is limited to administrator accounts.
+          </h1>
+          <p className="text-xs leading-relaxed text-[var(--muted)]">
+            This account can monitor telemetry, imagery, localisation, detections, and event logs.
+            It cannot transmit drive or manipulator commands.
+          </p>
+          {onBack ? (
+            <a
+              href="/"
+              onClick={onBack}
+              className="inline-block font-mono text-xs font-medium text-[var(--accent)] hover:underline"
+            >
+              Return to Dashboard
+            </a>
+          ) : (
+            <Link
+              to="/"
+              className="inline-block font-mono text-xs font-medium text-[var(--accent)] hover:underline"
+            >
+              Return to Dashboard
+            </Link>
+          )}
+        </div>
+      </Panel>
     </main>
   );
 }
