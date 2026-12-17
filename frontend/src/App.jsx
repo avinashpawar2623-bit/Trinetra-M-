@@ -22,7 +22,10 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<Dashboard role={role} />} />
                 <Route path="/images" element={<ImagesPage />} />
-                <Route path="/map" element={<MapPage />} />
+                <Route path="/map" element={<h1 style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0;">
+    Coming Soon.....!
+</h1>}/>
+                {/* <Route path="/map" element={<MapPage />} /> */}
                 <Route path="/events" element={<EventsPage />} />
                 <Route
                   path="/control"
