@@ -204,6 +204,18 @@ The console supports `WIFI` and `LORA` link modes (overridable in the top bar an
 ```json
 {
   "rover": {
+    "sensors": {
+      "mq2": false,
+      "mq6": false,
+      "mq2Pct": 12.4,
+      "mq6Pct": 8.0,
+      "flame": false,
+      "distanceFront": 145.2,
+      "distanceRear": "no echo",
+      "temperature": 29.4,
+      "humidity": 58,
+      "battery": 84
+    },
     "status": {
       "connected": true,
       "lastSeen": 1790000000000,

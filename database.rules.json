@@ -11,6 +11,8 @@
         ".write": "auth != null && auth.token.role != 'viewer'",
         "mq2": { ".validate": "newData.isBoolean()" },
         "mq6": { ".validate": "newData.isBoolean()" },
+        "mq2Pct": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "mq6Pct": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
         "flame": { ".validate": "newData.isBoolean()" },
         "pump": { ".validate": "newData.isBoolean()" },
         "pumpFault": { ".validate": "newData.isBoolean()" },

@@ -33,6 +33,10 @@ export default function Rover3DLegend({ sensors, online, detectionCount }) {
   const s = sensors || {};
   const flag = (v) => (v === true ? 'danger' : v === false ? 'normal' : 'unknown');
   const flagText = (v, on) => (v === true ? on : v === false ? 'clear' : '--');
+  const gasText = (v, pct) => {
+    const base = flagText(v, 'GAS');
+    return typeof pct === 'number' ? `${base} · ${pct.toFixed(0)}%` : base;
+  };
   const temp = s.temperature ?? null;
   const alarm = s.flame === true || s.mq2 === true || s.mq6 === true;
 
@@ -52,8 +56,8 @@ export default function Rover3DLegend({ sensors, online, detectionCount }) {
             <Row level={online ? 'normal' : 'danger'} label="Status LED / lights" value={online ? 'online' : 'offline'} />
             <Row level={alarm ? 'warning' : 'normal'} label="Amber beacon" value={alarm ? 'ON' : 'off'} />
             <Row level={flag(s.flame)} label="Flame emitter" value={flagText(s.flame, 'FIRE')} />
-            <Row level={flag(s.mq2)} label="Smoke (MQ-2)" value={flagText(s.mq2, 'GAS')} />
-            <Row level={flag(s.mq6)} label="Smoke (MQ-6)" value={flagText(s.mq6, 'GAS')} />
+            <Row level={flag(s.mq2)} label="Smoke (MQ-2)" value={gasText(s.mq2, s.mq2Pct)} />
+            <Row level={flag(s.mq6)} label="Smoke (MQ-6)" value={gasText(s.mq6, s.mq6Pct)} />
             <Row level={distanceLevel(s.distanceFront ?? null)} label="Front ultrasonic" value={formatDistance(s.distanceFront)} />
             <Row level={distanceLevel(s.distanceRear ?? null)} label="Rear ultrasonic" value={formatDistance(s.distanceRear)} />
             <Row level={temperatureLevel(temp)} label="Thermal tint" value={temp === null ? '--' : `${temp.toFixed(1)}°C`} />

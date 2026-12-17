@@ -102,6 +102,12 @@ export const BATTERY_THRESHOLDS = {
   warning: 30,
 };
 
+// ---- Gas concentration (%) ------------------------------------------------
+export const GAS_THRESHOLDS = {
+  warning: 30,
+  danger: 60,
+};
+
 // ---- Camera ---------------------------------------------------------------
 export const CAMERA_ASPECT_RATIO = '4/3';
 /**

@@ -24,11 +24,19 @@ export function toDistance(value) {
   return toNumber(value);
 }
 
+function toPct(value) {
+  const n = toNumber(value);
+  if (n === null) return null;
+  return Math.max(0, Math.min(100, n));
+}
+
 export function normalizeSensors(raw) {
   if (!raw || typeof raw !== 'object') return null;
   return {
     mq2: toBool(raw.mq2),
     mq6: toBool(raw.mq6),
+    mq2Pct: toPct(raw.mq2Pct ?? raw.mq2Percent ?? raw.mq2_pct ?? raw.mq2_percent ?? raw.mq2Level ?? raw.mq2_level),
+    mq6Pct: toPct(raw.mq6Pct ?? raw.mq6Percent ?? raw.mq6_pct ?? raw.mq6_percent ?? raw.mq6Level ?? raw.mq6_level),
     flame: toBool(raw.flame),
     pump: toBool(raw.pump),
     pumpFault: toBool(raw.pumpFault),
@@ -159,6 +167,8 @@ export function normalizePiSensors(raw) {
   return {
     mq2: optionalBool(raw, ['mq2', 'mq2_alert', 'gas_mq2']),
     mq6: optionalBool(raw, ['mq6', 'mq6_alert', 'gas_mq6']),
+    mq2Pct: toPct(raw.mq2Pct ?? raw.mq2Percent ?? raw.mq2_pct ?? raw.mq2_percent ?? raw.mq2Level ?? raw.mq2_level),
+    mq6Pct: toPct(raw.mq6Pct ?? raw.mq6Percent ?? raw.mq6_pct ?? raw.mq6_percent ?? raw.mq6Level ?? raw.mq6_level),
     flame: optionalBool(raw, ['flame', 'fire', 'flame_detected', 'fire_detected', 'flameDetected', 'fireDetected']),
     pump: optionalBool(raw, ['pump', 'pump_on', 'pumpOn', 'water_pump']),
     pumpFault: optionalBool(raw, ['pump_fault', 'pumpFault']),

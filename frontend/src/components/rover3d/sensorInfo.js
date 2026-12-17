@@ -6,6 +6,17 @@ const flag = (v, on) => ({
   level: v === true ? 'danger' : v === false ? 'normal' : 'unknown',
 });
 
+const gasReading = (active, pct) => {
+  const base = flag(active, 'GAS');
+  if (typeof pct === 'number') {
+    return {
+      ...base,
+      value: `${base.value} (${pct.toFixed(1)}%)`,
+    };
+  }
+  return base;
+};
+
 const distance = (v) => ({
   value: v === NO_ECHO ? 'No echo' : typeof v === 'number' ? `${v.toFixed(1)} cm` : 'No data',
   level: distanceLevel(v ?? null),
@@ -23,15 +34,15 @@ export const SENSOR_INFO = {
   },
   mq2: {
     name: 'MQ-2 gas sensor',
-    description: 'Combustible gas and smoke: LPG, propane, methane, hydrogen. Digital alarm output.',
-    threshold: 'Triggered / clear (set by module potentiometer)',
-    read: (s) => flag(s.mq2, 'GAS'),
+    description: 'Combustible gas and smoke: LPG, propane, methane, hydrogen. Digital alarm output + optional analog %.',
+    threshold: 'Triggered / clear · Warn ≥ 30% · Danger ≥ 60%',
+    read: (s) => gasReading(s.mq2, s.mq2Pct),
   },
   mq6: {
     name: 'MQ-6 gas sensor',
-    description: 'High sensitivity to LPG, butane and propane. Digital alarm output.',
-    threshold: 'Triggered / clear (set by module potentiometer)',
-    read: (s) => flag(s.mq6, 'GAS'),
+    description: 'High sensitivity to LPG, butane and propane. Digital alarm output + optional analog %.',
+    threshold: 'Triggered / clear · Warn ≥ 30% · Danger ≥ 60%',
+    read: (s) => gasReading(s.mq6, s.mq6Pct),
   },
   sonarFront: {
     name: 'HC-SR04 ultrasonic (front)',

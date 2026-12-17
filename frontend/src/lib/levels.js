@@ -5,6 +5,7 @@
 import {
   BATTERY_THRESHOLDS,
   DISTANCE_THRESHOLDS,
+  GAS_THRESHOLDS,
   HUMIDITY_THRESHOLDS,
   NO_ECHO,
   STALE_STATUS_MS,
@@ -69,6 +70,17 @@ export function batteryLevel(b) {
   if (b <= BATTERY_THRESHOLDS.danger) return 'danger';
   if (b <= BATTERY_THRESHOLDS.warning) return 'warning';
   return 'normal';
+}
+
+export function gasLevel(pct, active) {
+  if (active === true) return 'danger';
+  if (pct !== null && pct !== undefined) {
+    if (pct >= GAS_THRESHOLDS.danger) return 'danger';
+    if (pct >= GAS_THRESHOLDS.warning) return 'warning';
+    return 'normal';
+  }
+  if (active === false) return 'normal';
+  return 'unknown';
 }
 
 /**
