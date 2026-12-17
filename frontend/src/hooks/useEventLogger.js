@@ -10,7 +10,11 @@ import { writeEvent } from '../lib/eventWriter';
 
 const SENSOR_EVENTS = [
   { key: 'mq2', type: 'gas', label: 'MQ-2', message: 'Gas detected by MQ-2 sensor' },
+  { key: 'mq5', type: 'gas', label: 'MQ-5', message: 'Gas detected by MQ-5 sensor' },
   { key: 'mq6', type: 'gas', label: 'MQ-6', message: 'Gas detected by MQ-6 sensor' },
+  { key: 'mq7', type: 'gas', label: 'MQ-7', message: 'Carbon monoxide detected by MQ-7 sensor' },
+  { key: 'mq9', type: 'gas', label: 'MQ-9', message: 'Gas detected by MQ-9 sensor' },
+  { key: 'mq135', type: 'gas', label: 'MQ-135', message: 'Air quality hazard detected by MQ-135 sensor' },
   { key: 'flame', type: 'flame', label: 'flame', message: 'Flame detected' },
 ];
 

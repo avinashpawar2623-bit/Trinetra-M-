@@ -49,11 +49,14 @@ export function useSensorHistory(sensors) {
       changed = true;
     }
 
-    const hasPct = typeof sensors.mq2Pct === 'number' || typeof sensors.mq6Pct === 'number';
-    if (hasPct || (sensors.mq2 !== null && sensors.mq2 !== undefined) || (sensors.mq6 !== null && sensors.mq6 !== undefined)) {
-      const gasVal = hasPct
-        ? Math.max(sensors.mq2Pct ?? 0, sensors.mq6Pct ?? 0)
-        : (sensors.mq2 === true || sensors.mq6 === true ? 100 : 0);
+    const mqBoolKeys = ['mq2', 'mq5', 'mq6', 'mq7', 'mq9', 'mq135'];
+    const mqPctKeys = ['mq2Pct', 'mq5Pct', 'mq6Pct', 'mq7Pct', 'mq9Pct', 'mq135Pct'];
+    const pctVals = mqPctKeys.map((k) => sensors[k]).filter((v) => typeof v === 'number');
+    const hasBool = mqBoolKeys.some((k) => sensors[k] !== null && sensors[k] !== undefined);
+    if (pctVals.length > 0 || hasBool) {
+      const gasVal = pctVals.length > 0
+        ? Math.max(...pctVals)
+        : (mqBoolKeys.some((k) => sensors[k] === true) ? 100 : 0);
       const list = historyRef.current.gas;
       const pruned = list.filter((p) => p.t >= cutoff);
       pruned.push({ t: now, v: gasVal });

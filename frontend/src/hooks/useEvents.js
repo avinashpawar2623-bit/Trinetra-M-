@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firestore, firebaseConfigError } from '../lib/firebase';
 import { EVENTS_COLLECTION, EVENT_LOG_LIMIT, USE_MOCK_DATA } from '../config/constants';
+import { fetchLocalEvents } from '../services/localMongo';
 
 /** Convert a Firestore Timestamp / number / null into ms epoch. */
 function toMillis(value, fallback) {
@@ -11,16 +12,30 @@ function toMillis(value, fallback) {
 }
 
 /**
- * Live list of the most recent events from Firestore, newest first.
- * Returns { events, loading, error }.
+ * Live list of the most recent events from Firestore (primary),
+ * falling back to local MongoDB when Firestore is empty or unavailable.
  */
 export function useEvents(max = EVENT_LOG_LIMIT) {
   const [state, setState] = useState({ events: [], loading: true, error: null });
 
   useEffect(() => {
+    let cancelled = false;
+
+    async function loadMongoFallback(fallbackErr = null) {
+      const localItems = await fetchLocalEvents(max);
+      if (cancelled) return;
+      if (localItems.length > 0) {
+        setState({ events: localItems, loading: false, error: null });
+      } else {
+        setState({ events: [], loading: false, error: fallbackErr });
+      }
+    }
+
     if (!firestore) {
-      setState({ events: [], loading: false, error: USE_MOCK_DATA ? null : firebaseConfigError });
-      return undefined;
+      loadMongoFallback(USE_MOCK_DATA ? null : firebaseConfigError);
+      return () => {
+        cancelled = true;
+      };
     }
 
     const q = query(
@@ -43,14 +58,21 @@ export function useEvents(max = EVENT_LOG_LIMIT) {
             timestamp: toMillis(d.timestamp, d.clientTs),
           };
         });
-        setState({ events, loading: false, error: null });
+        if (events.length === 0) {
+          loadMongoFallback(null);
+        } else {
+          setState({ events, loading: false, error: null });
+        }
       },
       (err) => {
-        setState({ events: [], loading: false, error: err?.message || 'Failed to load events' });
+        loadMongoFallback(err?.message || 'Failed to load events');
       },
     );
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [max]);
 
   return state;

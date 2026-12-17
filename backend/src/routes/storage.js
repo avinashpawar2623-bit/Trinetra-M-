@@ -1,0 +1,159 @@
+import express, { Router } from 'express';
+import { getLocalDb, getMongoStatus } from '../localMongo.js';
+
+const router = Router();
+
+function clampLimit(raw, fallback = 50, max = 500) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(max, Math.floor(n));
+}
+
+async function requireDb(res) {
+  const db = await getLocalDb();
+  if (!db) {
+    res.status(503).json({ error: 'Local MongoDB is not running on 127.0.0.1:27017' });
+    return null;
+  }
+  return db;
+}
+
+router.get('/status', async (_req, res) => {
+  const status = await getMongoStatus();
+  res.status(status.connected ? 200 : 503).json(status);
+});
+
+router.post('/telemetry', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Body must be a JSON object' });
+  }
+  const doc = {
+    ...body,
+    timestamp: typeof body.timestamp === 'number' ? body.timestamp : Date.now(),
+    savedAt: new Date(),
+  };
+  const result = await db.collection('telemetry').insertOne(doc);
+  return res.status(201).json({ ok: true, id: String(result.insertedId) });
+});
+
+router.get('/telemetry', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const limit = clampLimit(req.query.limit, 100, 1000);
+  const docs = await db
+    .collection('telemetry')
+    .find({})
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+  return res.json({ items: docs });
+});
+
+router.post('/events', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Body must be a JSON object' });
+  }
+  const doc = {
+    type: String(body.type || 'unknown'),
+    label: body.label ? String(body.label) : null,
+    confidence: typeof body.confidence === 'number' ? body.confidence : null,
+    message: body.message ? String(body.message) : null,
+    source: body.source ? String(body.source) : 'dashboard',
+    timestamp: typeof body.timestamp === 'number' ? body.timestamp : Date.now(),
+    savedAt: new Date(),
+  };
+  const result = await db.collection('events').insertOne(doc);
+  return res.status(201).json({ ok: true, id: String(result.insertedId) });
+});
+
+router.get('/events', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const limit = clampLimit(req.query.limit, 50, 500);
+  const docs = await db
+    .collection('events')
+    .find({})
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+  return res.json({
+    items: docs.map((d) => ({ ...d, id: String(d._id) })),
+  });
+});
+
+// Allow up to 5mb JSON for base64 image thumbnails when saving locally
+router.post('/images', express.json({ limit: '5mb' }), async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Body must be a JSON object' });
+  }
+  const doc = {
+    ...body,
+    timestamp: typeof body.timestamp === 'number' ? body.timestamp : Date.now(),
+    savedAt: new Date(),
+  };
+  if (body.id) {
+    await db.collection('images').updateOne(
+      { externalId: String(body.id) },
+      { $set: { ...doc, externalId: String(body.id) } },
+      { upsert: true },
+    );
+    return res.status(201).json({ ok: true, id: String(body.id) });
+  }
+  const result = await db.collection('images').insertOne(doc);
+  return res.status(201).json({ ok: true, id: String(result.insertedId) });
+});
+
+router.get('/images', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const limit = clampLimit(req.query.limit, 50, 200);
+  const docs = await db
+    .collection('images')
+    .find({})
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+  return res.json({
+    items: docs.map((d) => ({ ...d, id: d.externalId || String(d._id) })),
+  });
+});
+
+router.post('/pose', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Body must be a JSON object' });
+  }
+  const doc = {
+    ...body,
+    timestamp: typeof body.timestamp === 'number' ? body.timestamp : Date.now(),
+    savedAt: new Date(),
+  };
+  const result = await db.collection('pose').insertOne(doc);
+  return res.status(201).json({ ok: true, id: String(result.insertedId) });
+});
+
+router.get('/pose', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const limit = clampLimit(req.query.limit, 200, 2000);
+  const docs = await db
+    .collection('pose')
+    .find({})
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+  return res.json({ items: docs });
+});
+
+export default router;

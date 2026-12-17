@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import healthRouter from './routes/health.js';
 import validateRouter from './routes/validate.js';
 import cameraRouter from './routes/camera.js';
+import storageRouter from './routes/storage.js';
 import { createControlRouter } from './routes/control.js';
 import { forwardToPi } from './piForward.js';
 import { revokeUserSessions, verifyIdToken } from './firebaseAdmin.js';
@@ -36,6 +37,7 @@ export function createApp(overrides = {}) {
   app.use('/api/health', healthRouter);
   app.use('/api/validate-sensor-data', validateRouter);
   app.use('/api/camera', cameraRouter);
+  app.use('/api/storage', storageRouter);
   app.use('/api', createControlRouter({ verify, forward, revoke, timeoutMs }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

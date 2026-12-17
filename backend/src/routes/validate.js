@@ -36,7 +36,12 @@ export function validateSensors(data) {
   if (data.battery !== undefined && data.battery !== null && (!isNum(data.battery) || data.battery < 0 || data.battery > 100)) {
     errors.push('battery, if present, must be a number between 0 and 100 (%)');
   }
-  for (const f of ['mq2Pct', 'mq6Pct']) {
+  for (const f of ['mq5', 'mq7', 'mq9', 'mq135']) {
+    if (data[f] !== undefined && data[f] !== null && typeof data[f] !== 'boolean') {
+      errors.push(`${f}, if present, must be a boolean`);
+    }
+  }
+  for (const f of ['mq2Pct', 'mq5Pct', 'mq6Pct', 'mq7Pct', 'mq9Pct', 'mq135Pct']) {
     if (data[f] !== undefined && data[f] !== null && (!isNum(data[f]) || data[f] < 0 || data[f] > 100)) {
       errors.push(`${f}, if present, must be a number between 0 and 100 (%)`);
     }

@@ -3,12 +3,28 @@ import { API_HEALTH_URL } from '../../config/constants';
 import { useFirebaseConnection } from '../../hooks/useFirebaseConnection';
 import { useControlStats } from '../../hooks/useControlStats';
 import { auth } from '../../lib/firebase';
+import { fetchLocalMongoStatus } from '../../services/localMongo';
 import Panel from '../ui/Panel';
 
 export default function SystemHealth({ link, diagnostics, camera, linkInfo }) {
   const firebase = useFirebaseConnection();
   const stats = useControlStats();
   const [backendMs, setBackendMs] = useState(null);
+  const [mongo, setMongo] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function probeMongo() {
+      const res = await fetchLocalMongoStatus();
+      if (!cancelled) setMongo(res);
+    }
+    probeMongo();
+    const timer = setInterval(probeMongo, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!API_HEALTH_URL) return;
@@ -48,6 +64,14 @@ export default function SystemHealth({ link, diagnostics, camera, linkInfo }) {
         <Row label="WS reconnects" value={String(diagnostics.reconnects)} />
         <Row label="Invalid frames" value={String(diagnostics.invalidCount)} />
         <Row label="Firebase RTDB" value={firebase} />
+        <Row
+          label="Local MongoDB"
+          value={
+            mongo?.connected
+              ? `connected (${(mongo.collections?.telemetry || 0) + (mongo.collections?.events || 0) + (mongo.collections?.images || 0)} docs)`
+              : 'offline'
+          }
+        />
         <Row label="Backend health" value={!API_HEALTH_URL ? 'not configured' : backendMs === null ? 'unavailable' : `${backendMs} ms`} />
         <Row label="Command RTT" value={stats.lastRttMs === null ? '--' : `${stats.lastRttMs} ms`} />
         <Row label="Camera" value={camera?.label || '--'} />

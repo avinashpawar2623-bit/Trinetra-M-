@@ -1,5 +1,12 @@
-import { memo, useState, useRef, useCallback, useMemo } from 'react';
-import { Maximize2, Minimize2, ShieldAlert } from 'lucide-react';
+import { memo, useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import {
+  FlipHorizontal2,
+  FlipVertical2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  ShieldAlert,
+} from 'lucide-react';
 import { OVERLAY_MIN_CONFIDENCE } from '../../config/constants';
 import { usePiApi } from '../../hooks/usePiApi';
 import { useNow } from '../../hooks/useNow';
@@ -13,6 +20,23 @@ import CameraOffline from './CameraOffline';
 import StatusTag from '../ui/StatusTag';
 
 const EMPTY = [];
+const ROTATIONS = [0, 90, 180, 270];
+const ORIENTATION_KEY = 'trinetra.cameraOrientation';
+
+function readOrientation() {
+  try {
+    const raw = localStorage.getItem(ORIENTATION_KEY);
+    if (!raw) return { rotation: 0, flipH: false, flipV: false };
+    const parsed = JSON.parse(raw);
+    return {
+      rotation: ROTATIONS.includes(parsed?.rotation) ? parsed.rotation : 0,
+      flipH: Boolean(parsed?.flipH),
+      flipV: Boolean(parsed?.flipV),
+    };
+  } catch {
+    return { rotation: 0, flipH: false, flipV: false };
+  }
+}
 
 const FpsDisplay = memo(function FpsDisplay() {
   const { sensors } = usePiApi();
@@ -74,11 +98,58 @@ export default memo(function CameraPanel({ detections, onStreamStatus }) {
 
   const [showOverlay, setShowOverlay] = useState(true);
   const [offline, setOffline] = useState(false);
+  const [orientation, setOrientation] = useState(readOrientation);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ORIENTATION_KEY, JSON.stringify(orientation));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [orientation]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setViewportSize({ width, height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const handleLoad = useCallback(() => setOffline(false), []);
   const handleError = useCallback(() => setOffline(true), []);
   const handleRetry = useCallback(() => setOffline(false), []);
   const toggleOverlay = useCallback(() => setShowOverlay((v) => !v), []);
+
+  const setRotation = useCallback((deg) => {
+    setOrientation((prev) => ({ ...prev, rotation: deg }));
+  }, []);
+  const toggleFlipH = useCallback(() => {
+    setOrientation((prev) => ({ ...prev, flipH: !prev.flipH }));
+  }, []);
+  const toggleFlipV = useCallback(() => {
+    setOrientation((prev) => ({ ...prev, flipV: !prev.flipV }));
+  }, []);
+  const resetOrientation = useCallback(() => {
+    setOrientation({ rotation: 0, flipH: false, flipV: false });
+  }, []);
+
+  const { rotation, flipH, flipV } = orientation;
+  const isQuarterTurn = rotation === 90 || rotation === 270;
+  const fitScale = isQuarterTurn
+    ? (viewportSize.width && viewportSize.height
+        ? Math.min(viewportSize.width / viewportSize.height, viewportSize.height / viewportSize.width)
+        : 0.75)
+    : 1;
+  const hasTransform = rotation !== 0 || flipH || flipV;
+
+  const streamTransform = hasTransform
+    ? `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1}) rotate(${rotation}deg) scale(${fitScale})`
+    : undefined;
 
   const streamLabel = mixedContentBlocked
     ? 'mixed-content blocked'
@@ -108,7 +179,74 @@ export default memo(function CameraPanel({ detections, onStreamStatus }) {
           />
           <FpsDisplay />
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Rotation selector */}
+          <div
+            role="group"
+            aria-label="Camera rotation"
+            className="inline-flex rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-0.5"
+          >
+            {ROTATIONS.map((deg) => (
+              <button
+                key={deg}
+                type="button"
+                aria-pressed={rotation === deg}
+                onClick={() => setRotation(deg)}
+                className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                  rotation === deg
+                    ? 'bg-[var(--panel-2)] text-[var(--accent)] border border-[var(--accent)]/50'
+                    : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                {deg}°
+              </button>
+            ))}
+          </div>
+
+          {/* Horizontal & Vertical flip */}
+          <button
+            type="button"
+            onClick={toggleFlipH}
+            aria-pressed={flipH}
+            aria-label="Flip horizontal"
+            title="Flip horizontal"
+            className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-1 font-mono text-[11px] ${
+              flipH
+                ? 'border-[var(--accent)] bg-[var(--panel-2)] text-[var(--accent)]'
+                : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)] hover:border-[var(--accent)]'
+            }`}
+          >
+            <FlipHorizontal2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+            <span>H</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleFlipV}
+            aria-pressed={flipV}
+            aria-label="Flip vertical"
+            title="Flip vertical"
+            className={`inline-flex items-center gap-1 rounded-[2px] border px-2 py-1 font-mono text-[11px] ${
+              flipV
+                ? 'border-[var(--accent)] bg-[var(--panel-2)] text-[var(--accent)]'
+                : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)] hover:border-[var(--accent)]'
+            }`}
+          >
+            <FlipVertical2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+            <span>V</span>
+          </button>
+
+          {hasTransform && (
+            <button
+              type="button"
+              onClick={resetOrientation}
+              aria-label="Reset camera orientation"
+              title="Reset orientation"
+              className="inline-flex items-center rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-1 text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+            >
+              <RotateCcw className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleOverlay}
@@ -179,10 +317,16 @@ export default memo(function CameraPanel({ detections, onStreamStatus }) {
         ) : offline ? (
           <CameraOffline url={streamUrl} onRetry={handleRetry} />
         ) : (
-          <>
+          <div
+            className="absolute inset-0"
+            style={{
+              transform: streamTransform,
+              transformOrigin: 'center center',
+            }}
+          >
             <CameraStream url={streamUrl} onLoad={handleLoad} onError={handleError} />
             <DetectionSection detections={detections} showOverlay={showOverlay} />
-          </>
+          </div>
         )}
       </div>
 

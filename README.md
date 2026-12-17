@@ -69,6 +69,8 @@ Fill in the `VITE_FIREBASE_*` values in `frontend/.env`. They are public identif
 | `PORT` | backend | Default `3001` |
 | `CAMERA_STREAM_URL` | backend | Upstream MJPEG URL for the proxy |
 | `NODE_ENV` | backend | `production` serves `frontend/dist` |
+| `MONGODB_URI` | backend | Local MongoDB URI (default `mongodb://127.0.0.1:27017`) |
+| `MONGODB_DB` | backend | Local MongoDB database name (default `trinetra`) |
 
 ---
 
@@ -206,9 +208,17 @@ The console supports `WIFI` and `LORA` link modes (overridable in the top bar an
   "rover": {
     "sensors": {
       "mq2": false,
+      "mq5": false,
       "mq6": false,
+      "mq7": false,
+      "mq9": false,
+      "mq135": false,
       "mq2Pct": 12.4,
+      "mq5Pct": 6.2,
       "mq6Pct": 8.0,
+      "mq7Pct": 4.5,
+      "mq9Pct": 5.1,
+      "mq135Pct": 15.0,
       "flame": false,
       "distanceFront": 145.2,
       "distanceRear": "no echo",
@@ -290,7 +300,18 @@ Still captures received over LoRa or Wi-Fi are read from Firestore `images` (ord
 
 ---
 
-## 10. Configuration
+## 10. Local MongoDB mirror & fallback
+
+Firebase remains the primary database, while the Express backend mirrors telemetry, events, images, and pose history to a **local MongoDB** instance (`mongodb://127.0.0.1:27017`, database `trinetra`; remote/cloud MongoDB URIs are rejected).
+
+1. Start MongoDB locally (for example `brew services start mongodb-community` on macOS or `mongod --dbpath /data/db`).
+2. Start `backend/` (`npm start`).
+3. Collections created automatically: `telemetry`, `events`, `images`, `pose`.
+4. Check status in **System & Link Diagnostics** (`Local MongoDB`) or `GET /api/storage/status`. If Firebase fails to store or return data, `useEvents` and `images.js` automatically fall back to local MongoDB.
+
+---
+
+## 11. Configuration
 
 All thresholds and timeouts live in [`frontend/src/config/constants.js`](frontend/src/config/constants.js):
 

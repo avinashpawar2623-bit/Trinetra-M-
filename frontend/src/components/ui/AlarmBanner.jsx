@@ -10,47 +10,48 @@ function formatUtcTime(ms) {
   return `${hh}:${mm}:${ss} UTC`;
 }
 
+const ALARM_KEYS = [
+  { key: 'flame', label: 'FLAME' },
+  { key: 'mq2', label: 'MQ-2 GAS' },
+  { key: 'mq5', label: 'MQ-5 GAS' },
+  { key: 'mq6', label: 'MQ-6 GAS' },
+  { key: 'mq7', label: 'MQ-7 CO' },
+  { key: 'mq9', label: 'MQ-9 GAS' },
+  { key: 'mq135', label: 'MQ-135 AQI' },
+];
+
 /**
- * Thin full-width red banner shown at the top whenever flame or gas (MQ-2 / MQ-6)
+ * Thin full-width red banner shown at the top whenever flame or any MQ gas sensor
  * is active. Records the timestamp each alarm started. No flashing glow.
  */
 export default function AlarmBanner({ sensors }) {
-  const flame = sensors?.flame === true;
-  const mq2 = sensors?.mq2 === true;
-  const mq6 = sensors?.mq6 === true;
+  const [startedAt, setStartedAt] = useState({});
 
-  const [startedAt, setStartedAt] = useState({
-    flame: null,
-    mq2: null,
-    mq6: null,
-  });
+  const activeFlags = ALARM_KEYS.map((item) => ({
+    ...item,
+    active: sensors?.[item.key] === true,
+  }));
+  const activeKey = activeFlags.map((a) => (a.active ? '1' : '0')).join('');
 
   useEffect(() => {
     setStartedAt((prev) => {
-      const next = {
-        flame: flame ? prev.flame ?? Date.now() : null,
-        mq2: mq2 ? prev.mq2 ?? Date.now() : null,
-        mq6: mq6 ? prev.mq6 ?? Date.now() : null,
-      };
-      if (
-        next.flame === prev.flame &&
-        next.mq2 === prev.mq2 &&
-        next.mq6 === prev.mq6
-      ) {
-        return prev;
+      const now = Date.now();
+      const next = {};
+      let changed = false;
+      for (const item of ALARM_KEYS) {
+        const isActive = sensors?.[item.key] === true;
+        const val = isActive ? prev[item.key] ?? now : null;
+        next[item.key] = val;
+        if (val !== (prev[item.key] ?? null)) changed = true;
       }
-      return next;
+      return changed ? next : prev;
     });
-  }, [flame, mq2, mq6]);
+  }, [activeKey, sensors]);
 
-  if (!flame && !mq2 && !mq6) return null;
+  const active = activeFlags.filter((a) => a.active);
+  if (active.length === 0) return null;
 
-  const active = [];
-  if (flame) active.push({ name: 'FLAME', ts: startedAt.flame });
-  if (mq2) active.push({ name: 'MQ-2 GAS', ts: startedAt.mq2 });
-  if (mq6) active.push({ name: 'MQ-6 GAS', ts: startedAt.mq6 });
-
-  const earliest = Math.min(...active.map((a) => a.ts || Date.now()));
+  const earliest = Math.min(...active.map((a) => startedAt[a.key] || Date.now()));
 
   return (
     <div
@@ -63,7 +64,7 @@ export default function AlarmBanner({ sensors }) {
           HAZARD ALARM
         </span>
         <span className="font-mono text-[11px] text-[var(--text)]">
-          {active.map((a) => a.name).join(' · ')}
+          {active.map((a) => a.label).join(' · ')}
         </span>
       </div>
       <div className="font-mono text-[11px] tabular-nums text-[var(--alert-text)]">

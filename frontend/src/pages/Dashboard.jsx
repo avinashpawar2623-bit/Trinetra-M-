@@ -7,11 +7,13 @@ import { useNow } from '../hooks/useNow';
 import { usePiApi } from '../hooks/usePiApi';
 import { useLinkMode } from '../hooks/useLinkMode';
 import { useSensorHistory } from '../hooks/useSensorHistory';
+import { useMongoMirror } from '../hooks/useMongoMirror';
 import { canControlRover } from '../lib/rbac';
 import { isRoverOnline } from '../lib/levels';
 import LoadingState from '../components/layout/LoadingState';
 import ErrorState from '../components/layout/ErrorState';
 import GasFlamePanel from '../components/sensors/GasFlamePanel';
+import GasArrayPanel from '../components/sensors/GasArrayPanel';
 import DistancePanel from '../components/sensors/DistancePanel';
 import ClimatePanel from '../components/sensors/ClimatePanel';
 import WaterPumpCard from '../components/sensors/WaterPumpCard';
@@ -34,6 +36,7 @@ export default function Dashboard({ role }) {
   const { series, stats } = useSensorHistory(sensors.data);
 
   useEventLogger({ detections: detections.data, sensors: sensors.data });
+  useMongoMirror(sensors.data, linkInfo.mode);
 
   return (
     <div className="space-y-3">
@@ -52,6 +55,9 @@ export default function Dashboard({ role }) {
           <GasFlamePanel
             sensors={sensors.data}
             online={status.loading ? null : online}
+          />
+          <GasArrayPanel
+            sensors={sensors.data}
             gasHistory={series.gas}
           />
           <DistancePanel

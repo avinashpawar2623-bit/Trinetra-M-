@@ -26,6 +26,7 @@ import {
   resolveApiUrl,
 } from '../config/constants';
 import { firestore, rtdb, firebaseConfigError } from '../lib/firebase';
+import { fetchLocalImages, saveLocalImage } from './localMongo';
 
 function toMillis(val) {
   if (!val) return null;
@@ -213,12 +214,14 @@ export function subscribeLatestImages(max = IMAGES_REALTIME_LIMIT, onData) {
   }
 
   if (!firestore) {
-    onData({
-      images: [],
-      lastDoc: null,
-      hasMore: false,
-      loading: false,
-      error: firebaseConfigError || 'Firestore unavailable',
+    fetchLocalImages(max).then((localItems) => {
+      onData({
+        images: localItems,
+        lastDoc: null,
+        hasMore: false,
+        loading: false,
+        error: localItems.length ? null : firebaseConfigError || 'Firestore unavailable',
+      });
     });
     return () => {};
   }
@@ -231,11 +234,23 @@ export function subscribeLatestImages(max = IMAGES_REALTIME_LIMIT, onData) {
 
   return onSnapshot(
     q,
-    (snapshot) => {
+    async (snapshot) => {
       const images = snapshot.docs
         .map((doc) => normalizeImageDoc(doc.id, doc.data({ serverTimestamps: 'estimate' })))
         .filter(Boolean);
+      for (const img of images) saveLocalImage(img);
       const lastDoc = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null;
+      if (images.length === 0) {
+        const localItems = await fetchLocalImages(max);
+        onData({
+          images: localItems,
+          lastDoc: null,
+          hasMore: false,
+          loading: false,
+          error: null,
+        });
+        return;
+      }
       onData({
         images,
         lastDoc,
@@ -244,13 +259,14 @@ export function subscribeLatestImages(max = IMAGES_REALTIME_LIMIT, onData) {
         error: null,
       });
     },
-    (err) => {
+    async (err) => {
+      const localItems = await fetchLocalImages(max);
       onData({
-        images: [],
+        images: localItems,
         lastDoc: null,
         hasMore: false,
         loading: false,
-        error: err?.message || 'Failed to load images',
+        error: localItems.length ? null : err?.message || 'Failed to load images',
       });
     },
   );
@@ -321,6 +337,7 @@ export async function syncBufferedCaptures() {
       .filter(Boolean);
 
     if (normalized.length > 0) {
+      for (const img of normalized) saveLocalImage(img);
       const merged = new Map();
       for (const img of [...normalized, ...piBufferedCache]) {
         merged.set(img.id, img);

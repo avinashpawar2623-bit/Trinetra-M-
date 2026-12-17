@@ -30,13 +30,32 @@ function toPct(value) {
   return Math.max(0, Math.min(100, n));
 }
 
+function readMqPct(raw, name) {
+  return toPct(
+    raw[`${name}Pct`] ??
+      raw[`${name}Percent`] ??
+      raw[`${name}_pct`] ??
+      raw[`${name}_percent`] ??
+      raw[`${name}Level`] ??
+      raw[`${name}_level`],
+  );
+}
+
 export function normalizeSensors(raw) {
   if (!raw || typeof raw !== 'object') return null;
   return {
     mq2: toBool(raw.mq2),
+    mq5: toBool(raw.mq5),
     mq6: toBool(raw.mq6),
-    mq2Pct: toPct(raw.mq2Pct ?? raw.mq2Percent ?? raw.mq2_pct ?? raw.mq2_percent ?? raw.mq2Level ?? raw.mq2_level),
-    mq6Pct: toPct(raw.mq6Pct ?? raw.mq6Percent ?? raw.mq6_pct ?? raw.mq6_percent ?? raw.mq6Level ?? raw.mq6_level),
+    mq7: toBool(raw.mq7),
+    mq9: toBool(raw.mq9),
+    mq135: toBool(raw.mq135),
+    mq2Pct: readMqPct(raw, 'mq2'),
+    mq5Pct: readMqPct(raw, 'mq5'),
+    mq6Pct: readMqPct(raw, 'mq6'),
+    mq7Pct: readMqPct(raw, 'mq7'),
+    mq9Pct: readMqPct(raw, 'mq9'),
+    mq135Pct: readMqPct(raw, 'mq135'),
     flame: toBool(raw.flame),
     pump: toBool(raw.pump),
     pumpFault: toBool(raw.pumpFault),
@@ -166,9 +185,17 @@ export function normalizePiSensors(raw) {
 
   return {
     mq2: optionalBool(raw, ['mq2', 'mq2_alert', 'gas_mq2']),
+    mq5: optionalBool(raw, ['mq5', 'mq5_alert', 'gas_mq5']),
     mq6: optionalBool(raw, ['mq6', 'mq6_alert', 'gas_mq6']),
-    mq2Pct: toPct(raw.mq2Pct ?? raw.mq2Percent ?? raw.mq2_pct ?? raw.mq2_percent ?? raw.mq2Level ?? raw.mq2_level),
-    mq6Pct: toPct(raw.mq6Pct ?? raw.mq6Percent ?? raw.mq6_pct ?? raw.mq6_percent ?? raw.mq6Level ?? raw.mq6_level),
+    mq7: optionalBool(raw, ['mq7', 'mq7_alert', 'gas_mq7']),
+    mq9: optionalBool(raw, ['mq9', 'mq9_alert', 'gas_mq9']),
+    mq135: optionalBool(raw, ['mq135', 'mq135_alert', 'gas_mq135']),
+    mq2Pct: readMqPct(raw, 'mq2'),
+    mq5Pct: readMqPct(raw, 'mq5'),
+    mq6Pct: readMqPct(raw, 'mq6'),
+    mq7Pct: readMqPct(raw, 'mq7'),
+    mq9Pct: readMqPct(raw, 'mq9'),
+    mq135Pct: readMqPct(raw, 'mq135'),
     flame: optionalBool(raw, ['flame', 'fire', 'flame_detected', 'fire_detected', 'flameDetected', 'fireDetected']),
     pump: optionalBool(raw, ['pump', 'pump_on', 'pumpOn', 'water_pump']),
     pumpFault: optionalBool(raw, ['pump_fault', 'pumpFault']),
