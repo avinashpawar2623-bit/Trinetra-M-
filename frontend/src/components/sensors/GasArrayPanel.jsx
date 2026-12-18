@@ -5,16 +5,17 @@ import StatusTag from '../ui/StatusTag';
 import Sparkline from '../ui/Sparkline';
 
 const MQ_CHANNELS = [
-  { key: 'mq2', pctKey: 'mq2Pct', label: 'Gas (MQ-2)', target: 'LPG · Smoke' },
-  { key: 'mq5', pctKey: 'mq5Pct', label: 'Gas (MQ-5)', target: 'Natural Gas · LPG' },
-  { key: 'mq6', pctKey: 'mq6Pct', label: 'Gas (MQ-6)', target: 'LPG · Propane' },
-  { key: 'mq7', pctKey: 'mq7Pct', label: 'Gas (MQ-7)', target: 'Carbon Monoxide' },
-  { key: 'mq9', pctKey: 'mq9Pct', label: 'Gas (MQ-9)', target: 'CO · Combustible' },
-  { key: 'mq135', pctKey: 'mq135Pct', label: 'Gas (MQ-135)', target: 'Air Quality · NH3' },
+  { key: 'mq2', pctKey: 'mq2Pct', vKey: 'mq2V', label: 'Gas (MQ-2)', target: 'LPG · Smoke' },
+  { key: 'mq5', pctKey: 'mq5Pct', vKey: null, label: 'Gas (MQ-5)', target: 'Natural Gas · LPG' },
+  { key: 'mq6', pctKey: 'mq6Pct', vKey: 'mq6V', label: 'Gas (MQ-6)', target: 'LPG · Propane' },
+  { key: 'mq7', pctKey: 'mq7Pct', vKey: 'mq7V', label: 'Gas (MQ-7)', target: 'Carbon Monoxide' },
+  { key: 'mq9', pctKey: 'mq9Pct', vKey: null, label: 'Gas (MQ-9)', target: 'CO · Combustible' },
+  { key: 'mq135', pctKey: 'mq135Pct', vKey: 'mq135V', label: 'Gas (MQ-135)', target: 'Air Quality · NH3' },
 ];
 
-function GasChannelRow({ label, target, active, pct }) {
+function GasChannelRow({ label, target, active, pct, voltage }) {
   const hasPct = typeof pct === 'number' && Number.isFinite(pct);
+  const hasVoltage = typeof voltage === 'number' && Number.isFinite(voltage);
   const level = gasLevel(pct, active);
   const tone = TONES[level] || TONES.unknown;
   const statusType =
@@ -22,11 +23,11 @@ function GasChannelRow({ label, target, active, pct }) {
       ? 'alarm'
       : level === 'warning'
         ? 'warn'
-        : active === false || hasPct
+        : active === false || hasPct || hasVoltage
           ? 'nominal'
           : 'unknown';
   const statusText =
-    active === true ? 'ALARM' : active === false ? 'CLEAR' : hasPct ? tone.label : 'NO DATA';
+    active === true ? 'ALARM' : active === false ? 'CLEAR' : hasPct ? tone.label : hasVoltage ? 'ADC' : 'NO DATA';
   const barPct = hasPct ? Math.max(0, Math.min(100, pct)) : active === true ? 100 : 0;
 
   return (
@@ -40,12 +41,17 @@ function GasChannelRow({ label, target, active, pct }) {
           <span className="block truncate text-xs font-medium text-[var(--text)]">{label}</span>
           <span className="block truncate font-mono text-[10px] text-[var(--muted)]">{target}</span>
         </div>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2">
+          {hasVoltage && (
+            <span className="font-mono text-[11px] tabular-nums text-[var(--accent)]">
+              {voltage.toFixed(2)}V
+            </span>
+          )}
           <span
             className="font-mono text-xs font-semibold tabular-nums"
             style={{ color: hasPct ? tone.color : 'var(--muted)' }}
           >
-            {hasPct ? `${pct.toFixed(1)}%` : '--%'}
+            {hasPct ? `${pct.toFixed(1)}%` : hasVoltage ? '' : '--%'}
           </span>
           <StatusTag status={statusType} label={statusText} />
         </div>
@@ -87,18 +93,21 @@ function GasChannelRow({ label, target, active, pct }) {
  * showing live percentage readouts, threshold bars, and alarm status.
  */
 export default function GasArrayPanel({ sensors, gasHistory = [] }) {
-  const anyAlarm = MQ_CHANNELS.some((c) => sensors?.[c.key] === true);
+  const anyAlarm =
+    sensors?.gasAlert === true || MQ_CHANNELS.some((c) => sensors?.[c.key] === true);
   const anyWarn = MQ_CHANNELS.some(
     (c) => gasLevel(sensors?.[c.pctKey] ?? null, sensors?.[c.key]) === 'warning',
   );
   const anyData = MQ_CHANNELS.some(
     (c) =>
       (sensors?.[c.key] !== null && sensors?.[c.key] !== undefined) ||
-      typeof sensors?.[c.pctKey] === 'number',
+      typeof sensors?.[c.pctKey] === 'number' ||
+      (c.vKey && typeof sensors?.[c.vKey] === 'number'),
   );
+  const adsOk = sensors?.ads1115Ok;
 
   const headerStatus = anyAlarm ? 'alarm' : anyWarn ? 'warn' : anyData ? 'nominal' : 'unknown';
-  const headerLabel = anyAlarm ? 'GAS ALARM' : anyWarn ? 'ELEVATED' : anyData ? 'NOMINAL' : 'NO DATA';
+  const headerLabel = anyAlarm ? 'GAS ALERT' : anyWarn ? 'ELEVATED' : anyData ? 'NOMINAL' : 'NO DATA';
 
   return (
     <Panel
@@ -106,6 +115,17 @@ export default function GasArrayPanel({ sensors, gasHistory = [] }) {
       alert={anyAlarm}
       meta={
         <div className="flex items-center gap-2">
+          <span
+            className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+              adsOk === true
+                ? 'border-[var(--ok)]/40 text-[var(--ok)]'
+                : adsOk === false
+                  ? 'border-[var(--warn)]/40 text-[var(--warn)]'
+                  : 'border-[var(--line)] text-[var(--muted)]'
+            }`}
+          >
+            ADS1115 {adsOk === true ? 'OK' : adsOk === false ? 'OFF' : '--'}
+          </span>
           <Sparkline
             samples={gasHistory}
             width={64}
@@ -126,7 +146,7 @@ export default function GasArrayPanel({ sensors, gasHistory = [] }) {
             role="alert"
             className="border border-[var(--line)] border-l-2 border-l-[var(--danger)] bg-[var(--alert-bg)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--alert-text)]"
           >
-            HAZARDOUS GAS THRESHOLD EXCEEDED
+            GAS ALERT (DASHBOARD ONLY — NO BUZZER)
           </div>
         )}
 
@@ -138,6 +158,7 @@ export default function GasArrayPanel({ sensors, gasHistory = [] }) {
               target={ch.target}
               active={sensors?.[ch.key]}
               pct={sensors?.[ch.pctKey] ?? null}
+              voltage={ch.vKey ? (sensors?.[ch.vKey] ?? null) : null}
             />
           ))}
         </div>

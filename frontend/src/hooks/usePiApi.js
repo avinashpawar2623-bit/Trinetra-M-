@@ -20,15 +20,21 @@
  * fast TCP-refuse (Pi offline / Tailscale tunnel down) cannot produce a storm.
  */
 import { useEffect, useState } from 'react';
-import { PI_WS_MAX_RECONNECT_MS, PI_WS_RECONNECT_MS, PI_WS_URL } from '../config/constants';
+import { PI_WS_MAX_RECONNECT_MS, PI_WS_RECONNECT_MS } from '../config/constants';
+import { getPiWsUrl, subscribePiConnection } from '../lib/piConnection';
 import { normalizePiDetections, normalizePiSensors, normalizePiStatus } from '../lib/normalize';
 import { classifyLink } from '../lib/telemetry';
 
-export { sendArmCommand, sendDriveCommand, sendModeCommand } from '../lib/controlClient';
+export {
+  sendArmCommand,
+  sendAutonomyCommand,
+  sendCameraModeCommand,
+  sendDriveCommand,
+  sendModeCommand,
+} from '../lib/controlClient';
 
-const configured = Boolean(PI_WS_URL);
-
-function blankState() {
+function blankState(wsUrl = getPiWsUrl()) {
+  const configured = Boolean(wsUrl);
   const error = configured ? null : 'Pi host is not configured';
   return {
     sensors: { data: null, loading: configured, error },
@@ -42,11 +48,13 @@ function blankState() {
       invalidCount: 0,
       wsOpen: false,
       lastRaw: null,
+      wsUrl,
     },
   };
 }
 
-let shared = blankState();
+let activeWsUrl = getPiWsUrl();
+let shared = blankState(activeWsUrl);
 const listeners = new Set();
 let subscribers = 0;
 let ws = null;
@@ -57,6 +65,36 @@ let attempt = 0;
 let lastGoodAt = null;
 let wsOpen = false;
 let lastInvalid = false;
+
+function closeSocket() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (ws) {
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
+    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+      ws.close();
+    }
+    ws = null;
+  }
+  wsOpen = false;
+}
+
+subscribePiConnection((conn) => {
+  if (conn.wsUrl === activeWsUrl) return;
+  activeWsUrl = conn.wsUrl;
+  closeSocket();
+  lastGoodAt = null;
+  lastInvalid = false;
+  attempt = 0;
+  shared = blankState(activeWsUrl);
+  publish(true);
+  if (subscribers > 0 && activeWsUrl) {
+    connect();
+  }
+});
 
 function currentLink(now = Date.now()) {
   return classifyLink({ wsOpen, lastGoodAt, now, lastMessageInvalid: lastInvalid });
@@ -86,30 +124,36 @@ function failClosed(message) {
 }
 
 function connect() {
-  if (subscribers <= 0 || ws) return;
-  if (!PI_WS_URL) {
+  if (subscribers <= 0) return;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  const targetUrl = activeWsUrl;
+  if (!targetUrl) {
     wsOpen = false;
-    shared = { ...shared, diagnostics: { ...shared.diagnostics, wsOpen: false } };
+    shared = { ...shared, diagnostics: { ...shared.diagnostics, wsOpen: false, wsUrl: '' } };
     publish(true);
     return;
   }
   clearTimeout(reconnectTimer);
   reconnectTimer = null;
   try {
-    ws = new WebSocket(PI_WS_URL);
+    ws = new WebSocket(targetUrl);
   } catch {
     scheduleReconnect();
     return;
   }
 
-  ws.onopen = () => {
+  const socket = ws;
+
+  socket.onopen = () => {
+    if (socket !== ws) return;
     wsOpen = true;
     attempt = 0;
-    shared = { ...shared, diagnostics: { ...shared.diagnostics, wsOpen: true } };
+    shared = { ...shared, diagnostics: { ...shared.diagnostics, wsOpen: true, wsUrl: targetUrl } };
     publish(true);
   };
 
-  ws.onmessage = (event) => {
+  socket.onmessage = (event) => {
+    if (socket !== ws) return;
     let data;
     try {
       data = JSON.parse(event.data);
@@ -120,6 +164,14 @@ function connect() {
         diagnostics: { ...shared.diagnostics, invalidCount: shared.diagnostics.invalidCount + 1, wsOpen: true },
       };
       publish(true);
+      return;
+    }
+
+    // Silently handle keepalive ping frames from pi_api.py ({"ping": true}).
+    if (data && (data.ping === true || data.type === 'ping')) {
+      wsOpen = true;
+      lastGoodAt = Date.now();
+      lastInvalid = false;
       return;
     }
 
@@ -160,28 +212,30 @@ function connect() {
         invalidCount: shared.diagnostics.invalidCount,
         wsOpen: true,
         lastRaw: data,
+        wsUrl: targetUrl,
       },
     };
     publish(true);
   };
 
-  ws.onerror = () => {
+  socket.onerror = () => {
     // onclose owns reconnect. Keep the last sample.
   };
 
-  ws.onclose = () => {
+  socket.onclose = () => {
+    if (socket !== ws) return;
     ws = null;
     shared = {
       ...shared,
       diagnostics: { ...shared.diagnostics, reconnects: shared.diagnostics.reconnects + 1, wsOpen: false },
     };
-    failClosed(`Cannot reach Pi at ${PI_WS_URL}`);
+    failClosed(`Cannot reach Pi at ${targetUrl}`);
     scheduleReconnect();
   };
 }
 
 function scheduleReconnect() {
-  if (subscribers <= 0 || !PI_WS_URL) return;
+  if (subscribers <= 0 || !activeWsUrl) return;
   const delay = Math.min(PI_WS_MAX_RECONNECT_MS, PI_WS_RECONNECT_MS * (2 ** Math.min(attempt, 6)));
   attempt += 1;
   clearTimeout(reconnectTimer);
@@ -191,22 +245,13 @@ function scheduleReconnect() {
 }
 
 function teardown() {
-  clearTimeout(reconnectTimer);
   clearInterval(clockTimer);
   clockTimer = null;
-  if (ws) {
-    ws.onopen = null;
-    ws.onmessage = null;
-    ws.onerror = null;
-    ws.onclose = null;
-    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
-    ws = null;
-  }
-  wsOpen = false;
+  closeSocket();
   lastGoodAt = null;
   lastInvalid = false;
   attempt = 0;
-  shared = blankState();
+  shared = blankState(activeWsUrl);
   publish(true);
 }
 
@@ -215,8 +260,8 @@ function acquire(setState) {
   setState(shared);
   clearTimeout(teardownTimer);
   subscribers += 1;
-  if (configured && !ws && !reconnectTimer) connect();
-  if (configured && !clockTimer) clockTimer = setInterval(() => publish(false), 1000);
+  if (activeWsUrl && !ws && !reconnectTimer) connect();
+  if (!clockTimer) clockTimer = setInterval(() => publish(false), 1000);
   return () => {
     listeners.delete(setState);
     subscribers -= 1;

@@ -1,0 +1,177 @@
+import { useState } from 'react';
+import Panel from '../ui/Panel';
+import StatusTag from '../ui/StatusTag';
+import { sendAutonomyCommand } from '../../lib/controlClient';
+
+const REMOTE_MODE_LABELS = {
+  0: 'DRIVE',
+  1: 'ARM',
+  2: 'ONLINE',
+  3: 'SEMI-AUTO',
+  4: 'FULL AUTO',
+};
+
+const AUTONOMY_MODES = ['off', 'assist', 'auto'];
+
+function fmtNum(val, digits = 1, unit = '') {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '--';
+  return `${val.toFixed(digits)}${unit}`;
+}
+
+function SubCard({ title, ok, okLabel = 'OK', offLabel = 'OFF', alert = false, children }) {
+  const status = alert ? 'alarm' : ok === true ? 'nominal' : ok === false ? 'warn' : 'unknown';
+  const label = alert ? 'ALERT' : ok === true ? okLabel : ok === false ? offLabel : '--';
+  return (
+    <div
+      className={`space-y-1.5 rounded-[2px] border bg-[var(--panel-2)] p-2.5 ${
+        alert ? 'border-[var(--danger)]' : 'border-[var(--line)]'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+          {title}
+        </span>
+        <StatusTag status={status} label={label} />
+      </div>
+      <dl className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-[11px] tabular-nums">
+        {children}
+      </dl>
+    </div>
+  );
+}
+
+function Metric({ label, value, tone }) {
+  return (
+    <div>
+      <dt className="text-[9px] uppercase text-[var(--muted)]">{label}</dt>
+      <dd
+        className="truncate font-semibold"
+        style={{ color: tone || 'var(--text)' }}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * Hardware telemetry matrix matching pi_api.py exact fields:
+ *   - Power (INA219 0x40)
+ *   - IMU (MPU6050 0x68) & tilt_alert
+ *   - GPS
+ *   - LoRa Ra-01H (433 MHz offline fail-safe)
+ *   - Wheel encoder (optional)
+ *   - Pi & camera health + Rover modes & autonomy toggle
+ */
+export default function HardwareTelemetryPanel({ sensors }) {
+  const [autoPending, setAutoPending] = useState(false);
+
+  const remoteModeLabel =
+    sensors?.remoteMode !== null && sensors?.remoteMode !== undefined
+      ? `${sensors.remoteMode} · ${REMOTE_MODE_LABELS[sensors.remoteMode] ?? 'UNKNOWN'}`
+      : '--';
+
+  async function handleAutonomy(mode) {
+    setAutoPending(true);
+    try {
+      await sendAutonomyCommand(mode);
+    } catch {
+      // UI reflects actual Pi state via /ws
+    } finally {
+      setAutoPending(false);
+    }
+  }
+
+  return (
+    <Panel
+      title="TRINETRA-M Hardware Telemetry"
+      alert={sensors?.tiltAlert === true}
+      meta={
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-[10px] text-[var(--muted)]">Autonomy:</span>
+          <div
+            role="group"
+            aria-label="Autonomy mode"
+            className="inline-flex rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-0.5"
+          >
+            {AUTONOMY_MODES.map((m) => {
+              const active = sensors?.autoMode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={autoPending}
+                  onClick={() => handleAutonomy(m)}
+                  className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                    active
+                      ? 'border border-[var(--accent)]/50 bg-[var(--panel-2)] text-[var(--accent)]'
+                      : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                  } disabled:opacity-50`}
+                >
+                  {m}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      }
+    >
+      <div className="grid gap-2 sm:grid-cols-2">
+        {/* INA219 Power */}
+        <SubCard title="Power · INA219 (0x40)" ok={sensors?.ina219Ok}>
+          <Metric label="Bus V" value={fmtNum(sensors?.busV, 2, ' V')} />
+          <Metric label="Current" value={fmtNum(sensors?.currentA, 2, ' A')} />
+          <Metric label="Power" value={fmtNum(sensors?.powerW, 2, ' W')} />
+          <Metric label="ESP32 Link" value={sensors?.espConnected === true ? 'ONLINE' : sensors?.espConnected === false ? 'OFFLINE' : '--'} tone={sensors?.espConnected === true ? 'var(--ok)' : sensors?.espConnected === false ? 'var(--warn)' : undefined} />
+        </SubCard>
+
+        {/* MPU6050 IMU */}
+        <SubCard
+          title="IMU · MPU6050 (0x68)"
+          ok={sensors?.mpu6050Ok}
+          alert={sensors?.tiltAlert === true}
+        >
+          <Metric label="Pitch" value={fmtNum(sensors?.pitchDeg, 1, '°')} />
+          <Metric label="Roll" value={fmtNum(sensors?.rollDeg, 1, '°')} />
+          <Metric label="Accel" value={fmtNum(sensors?.accelG, 2, ' g')} />
+          <Metric label="Gyro" value={fmtNum(sensors?.gyroDps, 1, ' °/s')} />
+        </SubCard>
+
+        {/* GPS */}
+        <SubCard
+          title="GPS"
+          ok={sensors?.gpsOk}
+          okLabel={sensors?.gpsFix === true ? 'FIX' : 'NO FIX'}
+        >
+          <Metric label="Lat" value={fmtNum(sensors?.gpsLat, 5)} />
+          <Metric label="Lon" value={fmtNum(sensors?.gpsLon, 5)} />
+          <Metric label="Sats / Alt" value={`${sensors?.gpsSats ?? '--'} / ${fmtNum(sensors?.gpsAltM, 0, 'm')}`} />
+          <Metric label="Speed" value={fmtNum(sensors?.gpsSpeedKmh, 1, ' km/h')} />
+        </SubCard>
+
+        {/* LoRa Ra-01H */}
+        <SubCard title="LoRa · Ra-01H (433 MHz)" ok={sensors?.loraOk}>
+          <Metric label="RSSI" value={fmtNum(sensors?.loraRssi, 0, ' dBm')} />
+          <Metric label="Last RX" value={sensors?.loraLastRx != null ? String(sensors.loraLastRx) : '--'} />
+        </SubCard>
+
+        {/* Pi & Camera Health */}
+        <SubCard title="Pi & Camera Health" ok={sensors?.espConnected}>
+          <Metric label="Pi Temp" value={fmtNum(sensors?.piTempC, 1, '°C')} />
+          <Metric label="Cam / Lux" value={`${sensors?.cameraMode ?? '--'} / ${fmtNum(sensors?.lux, 0, ' lx')}`} />
+          <Metric label="YOLO" value={sensors?.yoloPaused === true ? 'PAUSED' : sensors?.yoloPaused === false ? 'ACTIVE' : '--'} />
+          <Metric label="FPS" value={fmtNum(sensors?.fps, 1)} />
+        </SubCard>
+
+        {/* Rover Mode & Wheel Encoder */}
+        <SubCard title="Modes & Encoder" ok={sensors?.encoderOk} okLabel="ENC OK" offLabel="ENC OFF">
+          <Metric label="Remote Mode" value={remoteModeLabel} />
+          <Metric label="Auto State" value={sensors?.autoState ?? '--'} />
+          <Metric label="Ticks" value={sensors?.encoderTicks != null ? String(sensors.encoderTicks) : '--'} />
+          <Metric label="Spd / Dist" value={`${fmtNum(sensors?.encoderSpeedMps, 2, ' m/s')} · ${fmtNum(sensors?.encoderDistM, 1, 'm')}`} />
+        </SubCard>
+      </div>
+    </Panel>
+  );
+}
+

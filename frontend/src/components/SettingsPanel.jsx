@@ -4,6 +4,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useKeybindings, ACTION_LABELS, DEFAULT_BINDINGS, formatKey } from '../hooks/useKeybindings';
+import { usePiConnection } from '../hooks/usePiConnection';
+import { PI_URL_PRESETS } from '../lib/piConnection';
 import { APP_VERSION } from '../config/constants';
 
 const isMobile = typeof navigator !== 'undefined' && /Mobi|Android/i.test(navigator.userAgent);
@@ -22,7 +24,13 @@ export default function SettingsPanel({ open = false, onClose }) {
   const [tab, setTab] = useState('keys');
   const [listeningFor, setListeningFor] = useState(null);
   const { bindings, setBinding } = useKeybindings();
+  const { baseUrl, wsUrl, streamUrl, presetId, setBaseUrl } = usePiConnection();
+  const [customDraft, setCustomDraft] = useState(baseUrl);
   const drawerRef = useRef(null);
+
+  useEffect(() => {
+    setCustomDraft(baseUrl);
+  }, [baseUrl]);
 
   useEffect(() => {
     if (!listeningFor) return;
@@ -84,6 +92,7 @@ export default function SettingsPanel({ open = false, onClose }) {
         <div className="flex border-b border-[var(--line)] bg-[var(--panel)]">
           {[
             { id: 'keys', label: 'Keybindings' },
+            { id: 'connection', label: 'Connection' },
             { id: 'about', label: 'System Info' },
           ].map((item) => (
             <button
@@ -150,6 +159,84 @@ export default function SettingsPanel({ open = false, onClose }) {
                 </button>
               </div>
             )
+          )}
+
+          {tab === 'connection' && (
+            <div className="space-y-3">
+              <p className="text-[11px] text-[var(--muted)]">
+                Select the active Raspberry Pi FastAPI backend. Stored in <code className="font-mono text-[var(--text)]">localStorage</code> and applied instantly to stream, WebSocket, and controls.
+              </p>
+              <div className="space-y-1.5">
+                {PI_URL_PRESETS.map((preset) => {
+                  const active = presetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setBaseUrl(preset.url)}
+                      className={`w-full rounded-[2px] border px-2.5 py-2 text-left ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--panel-2)]'
+                          : 'border-[var(--line)] bg-[var(--bg)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-[var(--text)]">
+                          {preset.label}
+                        </span>
+                        <span className="font-mono text-[9px] uppercase text-[var(--accent)]">
+                          {active ? 'ACTIVE' : preset.shortLabel}
+                        </span>
+                      </div>
+                      <p className="font-mono text-[10px] text-[var(--muted)]">{preset.url}</p>
+                      <p className="mt-0.5 text-[10px] text-[var(--muted)]">{preset.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form
+                className="space-y-1.5 border-t border-[var(--line)] pt-2.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (customDraft.trim()) setBaseUrl(customDraft);
+                }}
+              >
+                <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--muted)]">
+                  Custom Pi URL
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={customDraft}
+                    onChange={(e) => setCustomDraft(e.target.value)}
+                    placeholder="http://192.168.1.50:8000"
+                    className="min-w-0 flex-1 rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2 py-1 font-mono text-[11px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-[2px] border border-[var(--accent)] bg-[var(--panel-2)] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--bg)]"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </form>
+
+              <dl className="space-y-1 border-t border-[var(--line)] pt-2.5 font-mono text-[10px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--muted)]">HTTP</dt>
+                  <dd className="truncate text-[var(--text)]">{baseUrl}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--muted)]">WS</dt>
+                  <dd className="truncate text-[var(--text)]">{wsUrl}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--muted)]">MJPEG</dt>
+                  <dd className="truncate text-[var(--text)]">{streamUrl}</dd>
+                </div>
+              </dl>
+            </div>
           )}
 
           {tab === 'about' && (

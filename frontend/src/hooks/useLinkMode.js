@@ -3,14 +3,13 @@ import {
   LORA_CAPTURE_INTERVAL_MS,
   LORA_FAILOVER_GRACE_MS,
   LORA_INFER_INTERVAL_MS,
-  PI_STREAM_URL,
-  PI_WS_URL,
   ROVER_ID_DEFAULT,
   RTDB_PATHS,
   STALE_STATUS_MS_BY_MODE,
 } from '../config/constants';
 import { normalizeCamera, normalizeLinkMode, normalizeStatus } from '../lib/normalize';
 import { usePiApi } from './usePiApi';
+import { usePiConnection } from './usePiConnection';
 import { useRtdbValue } from './useRtdbValue';
 import { useNow } from './useNow';
 
@@ -42,6 +41,7 @@ function writeOverride(val) {
  */
 export function useLinkMode() {
   const [override, setOverrideState] = useState(readOverride);
+  const { wsUrl: activeWsUrl, streamUrl: activeStreamUrl } = usePiConnection();
   const { diagnostics, status: piStatus, link: piLink } = usePiApi();
   const { data: rtdbStatus } = useRtdbValue(RTDB_PATHS.status, normalizeStatus);
   const { data: rtdbCamera, loading: cameraLoading } = useRtdbValue(RTDB_PATHS.camera, normalizeCamera);
@@ -49,7 +49,7 @@ export function useLinkMode() {
 
   // Track when Pi WebSocket dropped so brief reconnects don't flicker into LORA
   const piDropAtRef = useRef(null);
-  if (PI_WS_URL) {
+  if (activeWsUrl) {
     if (piLink === 'live') {
       piDropAtRef.current = null;
     } else if ((piLink === 'disconnected' || piLink === 'stale') && piDropAtRef.current === null) {
@@ -86,13 +86,13 @@ export function useLinkMode() {
     (!rtdbStatus.lastSeen || now - rtdbStatus.lastSeen <= STALE_STATUS_MS_BY_MODE.LORA);
 
   const piUnavailablePastGrace =
-    Boolean(PI_WS_URL) &&
+    Boolean(activeWsUrl) &&
     piLink !== 'live' &&
     piDropAtRef.current !== null &&
     now - piDropAtRef.current >= LORA_FAILOVER_GRACE_MS;
 
   const hasAnyStreamUrl = Boolean(
-    rtdbCamera?.streamUrl || import.meta.env.VITE_CAMERA_STREAM_URL || PI_STREAM_URL,
+    rtdbCamera?.streamUrl || import.meta.env.VITE_CAMERA_STREAM_URL || activeStreamUrl,
   );
 
   let mode = 'WIFI';

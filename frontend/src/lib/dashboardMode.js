@@ -6,7 +6,7 @@
  * is sent so the physical handset can take over again. Opening the page does
  * not lock the rover.
  */
-import { PI_BASE_URL } from '../config/constants';
+import { getPiBaseUrl } from './piConnection';
 
 const IDLE_MS = 5000;
 const REFRESH_MS = 2000;
@@ -30,7 +30,7 @@ export function subscribeDashboardMode(fn) {
 }
 
 export function postRoverMode(mode) {
-  return fetch(`${PI_BASE_URL}/setmode`, {
+  return fetch(`${getPiBaseUrl()}/setmode`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode }),

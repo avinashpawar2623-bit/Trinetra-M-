@@ -3,7 +3,13 @@
  * All thresholds, timeouts, and tunables live here so behavior can be
  * adjusted without hunting through components.
  */
-import { buildPiConfig, normalizeBaseUrl, resolveApiUrl } from '../lib/apiConfig';
+import { normalizeBaseUrl, resolveApiUrl } from '../lib/apiConfig';
+import {
+  getPiBaseUrl,
+  getPiSnapshotUrl,
+  getPiStreamUrl,
+  getPiWsUrl,
+} from '../lib/piConnection';
 
 export { resolveApiUrl };
 
@@ -20,19 +26,15 @@ export const API_BASE_URL = API_BASE;
  */
 export const API_HEALTH_URL = API_BASE ? resolveApiUrl('api/health', API_BASE) : null;
 
-// ---- Raspberry Pi FastAPI backend -----------------------------------------
-const piConfig = buildPiConfig({
-  host: import.meta.env.VITE_PI_HOST,
-  port: import.meta.env.VITE_PI_PORT,
-});
+// ---- Raspberry Pi FastAPI backend (initial defaults; live URL via piConnection.js) ----
 /** Base HTTP URL for the Pi FastAPI (GET /sensors, POST /control, etc.). */
-export const PI_BASE_URL = piConfig.baseUrl;
+export const PI_BASE_URL = getPiBaseUrl();
 /** WebSocket URL for real-time push (/ws sends data every 500 ms). */
-export const PI_WS_URL = piConfig.wsUrl;
+export const PI_WS_URL = getPiWsUrl();
 /** MJPEG stream URL — used directly as <img src={...} />. */
-export const PI_STREAM_URL = piConfig.streamUrl;
+export const PI_STREAM_URL = getPiStreamUrl();
 /** Single-JPEG snapshot URL — polled at ~10 fps as low-latency alternative to MJPEG. */
-export const PI_SNAPSHOT_URL = piConfig.snapshotUrl;
+export const PI_SNAPSHOT_URL = getPiSnapshotUrl();
 export const PI_WS_RECONNECT_MS = Number(import.meta.env.VITE_WS_RECONNECT_MS || 500);
 export const PI_WS_MAX_RECONNECT_MS = Number(import.meta.env.VITE_WS_MAX_RECONNECT_MS || 30_000);
 

@@ -184,6 +184,7 @@ export function normalizePiSensors(raw) {
   }
 
   return {
+    // Gas digital channels (dashboard alerts only — no buzzer for gas)
     mq2: optionalBool(raw, ['mq2', 'mq2_alert', 'gas_mq2']),
     mq5: optionalBool(raw, ['mq5', 'mq5_alert', 'gas_mq5']),
     mq6: optionalBool(raw, ['mq6', 'mq6_alert', 'gas_mq6']),
@@ -196,16 +197,77 @@ export function normalizePiSensors(raw) {
     mq7Pct: readMqPct(raw, 'mq7'),
     mq9Pct: readMqPct(raw, 'mq9'),
     mq135Pct: readMqPct(raw, 'mq135'),
+    // Gas analog voltages (ADS1115 0x48) & combined alert
+    mq2V: toNumber(raw.mq2_v),
+    mq6V: toNumber(raw.mq6_v),
+    mq7V: toNumber(raw.mq7_v),
+    mq135V: toNumber(raw.mq135_v),
+    ads1115Ok: optionalBool(raw, ['ads1115_ok']),
+    gasAlert: optionalBool(raw, ['gas_alert']),
+
+    // Safety & environment
     flame: optionalBool(raw, ['flame', 'fire', 'flame_detected', 'fire_detected', 'flameDetected', 'fireDetected']),
     pump: optionalBool(raw, ['pump', 'pump_on', 'pumpOn', 'water_pump']),
     pumpFault: optionalBool(raw, ['pump_fault', 'pumpFault']),
     pumpRuntimeS: optionalNumber(raw, ['pump_runtime_s', 'pumpRuntimeS']),
-    distanceFront: piDist(raw.dist1_cm ?? raw.distanceFront),
-    distanceRear: piDist(raw.dist2_cm ?? raw.distanceRear),
     temperature: piNum(raw.temp_c ?? raw.temperature),
     humidity: piNum(raw.humidity),
-    fps: toNumber(raw.fps),
+    tiltAlert: optionalBool(raw, ['tilt_alert']),
+
+    // Distance: HC-SR04 + VL53L1X via TCA9548A
+    distanceFront: piDist(raw.dist1_cm ?? raw.distanceFront),
+    distanceRear: piDist(raw.dist2_cm ?? raw.distanceRear),
+    tofFrontCm: piDist(raw.tof_front_cm),
+    tofRearCm: piDist(raw.tof_rear_cm),
+    tofOk: optionalBool(raw, ['tof_ok']),
+
+    // Power (INA219 0x40)
+    busV: toNumber(raw.bus_v),
+    currentA: toNumber(raw.current_a),
+    powerW: toNumber(raw.power_w),
+    ina219Ok: optionalBool(raw, ['ina219_ok']),
     battery: piNum(raw.battery),
+
+    // IMU (MPU6050 0x68)
+    pitchDeg: toNumber(raw.pitch_deg),
+    rollDeg: toNumber(raw.roll_deg),
+    accelG: toNumber(raw.accel_g),
+    gyroDps: toNumber(raw.gyro_dps),
+    mpu6050Ok: optionalBool(raw, ['mpu6050_ok']),
+
+    // GPS
+    gpsFix: optionalBool(raw, ['gps_fix']),
+    gpsLat: toNumber(raw.gps_lat),
+    gpsLon: toNumber(raw.gps_lon),
+    gpsSats: toNumber(raw.gps_sats),
+    gpsSpeedKmh: toNumber(raw.gps_speed_kmh),
+    gpsAltM: toNumber(raw.gps_alt_m),
+    gpsOk: optionalBool(raw, ['gps_ok']),
+
+    // LoRa Ra-01H (433 MHz offline fail-safe)
+    loraOk: optionalBool(raw, ['lora_ok']),
+    loraRssi: toNumber(raw.lora_rssi),
+    loraLastRx: raw.lora_last_rx ?? null,
+
+    // Wheel encoder (optional, currently disabled on Pi)
+    encoderOk: optionalBool(raw, ['encoder_ok']),
+    encoderTicks: toNumber(raw.encoder_ticks),
+    encoderSpeedMps: toNumber(raw.encoder_speed_mps),
+    encoderDistM: toNumber(raw.encoder_dist_m),
+
+    // Pi & camera health
+    fps: toNumber(raw.fps),
+    cameraMode: typeof raw.camera_mode === 'string' ? raw.camera_mode : null,
+    lux: toNumber(raw.lux),
+    piTempC: toNumber(raw.pi_temp_c),
+    yoloPaused: optionalBool(raw, ['yolo_paused']),
+    espConnected: optionalBool(raw, ['esp_connected']),
+
+    // Rover modes
+    remoteMode: toNumber(raw.remote_mode),
+    autoMode: typeof raw.auto_mode === 'string' ? raw.auto_mode : null,
+    autoState: typeof raw.auto_state === 'string' ? raw.auto_state : null,
+
     deviceTimestamp: toNumber(raw.timestamp ?? raw.ts),
   };
 }

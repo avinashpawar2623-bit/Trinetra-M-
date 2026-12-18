@@ -17,6 +17,7 @@ import GasArrayPanel from '../components/sensors/GasArrayPanel';
 import DistancePanel from '../components/sensors/DistancePanel';
 import ClimatePanel from '../components/sensors/ClimatePanel';
 import WaterPumpCard from '../components/sensors/WaterPumpCard';
+import HardwareTelemetryPanel from '../components/sensors/HardwareTelemetryPanel';
 import EventLog from '../components/events/EventLog';
 import SystemHealth from '../components/layout/SystemHealth';
 import SensorDebugPanel from '../components/layout/SensorDebugPanel';
@@ -80,6 +81,7 @@ export default function Dashboard({ role }) {
             />
           )}
           <WaterPumpCard sensors={sensors.data} link={link} now={now} />
+          <HardwareTelemetryPanel sensors={sensors.data} />
         </div>
       </section>
 

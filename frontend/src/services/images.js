@@ -306,12 +306,15 @@ export function subscribePiBufferedImages(onList) {
   return () => piBufferedListeners.delete(onList);
 }
 
+let pendingCapturesSupported = import.meta.env.VITE_ENABLE_PENDING_CAPTURES === 'true';
+
 /**
  * Pull captures stored on the Raspberry Pi during an offline period once
- * network returns. Fails silently if the Pi endpoint is not deployed yet.
+ * network returns. Disabled by default so /captures/pending does not spam
+ * 404 logs on pi_api.py deployments that do not expose that endpoint.
  */
 export async function syncBufferedCaptures() {
-  if (USE_MOCK_DATA) return { synced: 0 };
+  if (USE_MOCK_DATA || !pendingCapturesSupported) return { synced: 0 };
 
   const endpoint = PI_BASE_URL
     ? `${PI_BASE_URL}/captures/pending`
@@ -323,6 +326,10 @@ export async function syncBufferedCaptures() {
 
   try {
     const res = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
+    if (res.status === 404) {
+      pendingCapturesSupported = false;
+      return { synced: 0 };
+    }
     if (!res.ok) return { synced: 0 };
     const payload = await res.json();
     const list = Array.isArray(payload) ? payload : Array.isArray(payload?.images) ? payload.images : [];

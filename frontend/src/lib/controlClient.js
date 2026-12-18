@@ -16,7 +16,8 @@
  * commandGate is kept for drive commands so the interval loop never builds
  * a queue — it coalesces while one is in-flight, same as before.
  */
-import { PI_BASE_URL, API_BASE_URL, resolveApiUrl } from '../config/constants';
+import { API_BASE_URL, resolveApiUrl } from '../config/constants';
+import { getPiBaseUrl } from './piConnection';
 import { auth } from './firebase';
 import { canControlRover } from './rbac';
 import { createCommandGate } from './commandGate';
@@ -30,7 +31,7 @@ const driveGate = createCommandGate({
   timeoutMs: 1500,                      // Tailscale RTT often exceeds 300ms; aborting early drops the move
   onUpdate: () => publish(),
   send: async (job, { signal }) => {
-    const res = await fetch(`${PI_BASE_URL}${job.path}`, {
+    const res = await fetch(`${getPiBaseUrl()}${job.path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(job.body),
@@ -46,7 +47,7 @@ const armGate = createCommandGate({
   timeoutMs: 1500,
   onUpdate: () => publish(),
   send: async (job, { signal }) => {
-    const res = await fetch(`${PI_BASE_URL}${job.path}`, {
+    const res = await fetch(`${getPiBaseUrl()}${job.path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(job.body),
@@ -180,6 +181,28 @@ export function sendModeCommand(mode) {
   const endpoint = resolveApiUrl('api/setmode', API_BASE_URL);
   privilegedGate.submit({ path: endpoint, body: { mode } }, { priority: true });
   publish();
+}
+
+export async function sendCameraModeCommand(mode) {
+  const valid = ['auto', 'day', 'night'];
+  const next = valid.includes(mode) ? mode : 'auto';
+  const res = await fetch(`${getPiBaseUrl()}/camera_mode`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: next }),
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+export async function sendAutonomyCommand(mode) {
+  const valid = ['off', 'assist', 'auto'];
+  const next = valid.includes(mode) ? mode : 'off';
+  const res = await fetch(`${getPiBaseUrl()}/autonomy`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: next }),
+  });
+  return { ok: res.ok, status: res.status };
 }
 
 export async function revokeServerSession() {

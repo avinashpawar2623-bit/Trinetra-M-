@@ -5,7 +5,7 @@ import { colorForLabel } from '../../lib/detections';
  * Canvas overlay that draws crisp 1px bounding boxes with monospace labels.
  * bbox = [x, y, w, h] in source-frame pixels (frameWidth x frameHeight).
  */
-export default function DetectionOverlay({ objects, frameWidth, frameHeight }) {
+export default function DetectionOverlay({ objects, frameWidth, frameHeight, fitMode = 'contain' }) {
   const canvasRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
@@ -35,7 +35,10 @@ export default function DetectionOverlay({ objects, frameWidth, frameHeight }) {
 
     if (!objects?.length || !frameWidth || !frameHeight) return;
 
-    const scale = Math.min(size.width / frameWidth, size.height / frameHeight);
+    const scale =
+      fitMode === 'cover'
+        ? Math.max(size.width / frameWidth, size.height / frameHeight)
+        : Math.min(size.width / frameWidth, size.height / frameHeight);
     const offsetX = (size.width - frameWidth * scale) / 2;
     const offsetY = (size.height - frameHeight * scale) / 2;
     const fontSize = Math.max(10, Math.min(13, size.width / 52));
@@ -68,7 +71,7 @@ export default function DetectionOverlay({ objects, frameWidth, frameHeight }) {
       ctx.fillStyle = '#0A0C0E';
       ctx.fillText(text, dx - 0.5 + padX, tagY + 2);
     }
-  }, [objects, frameWidth, frameHeight, size]);
+  }, [objects, frameWidth, frameHeight, size, fitMode]);
 
   return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />;
 }

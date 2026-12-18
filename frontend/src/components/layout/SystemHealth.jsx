@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { API_HEALTH_URL } from '../../config/constants';
 import { useFirebaseConnection } from '../../hooks/useFirebaseConnection';
 import { useControlStats } from '../../hooks/useControlStats';
+import { usePiConnection } from '../../hooks/usePiConnection';
 import { auth } from '../../lib/firebase';
 import { fetchLocalMongoStatus } from '../../services/localMongo';
 import Panel from '../ui/Panel';
@@ -9,6 +10,7 @@ import Panel from '../ui/Panel';
 export default function SystemHealth({ link, diagnostics, camera, linkInfo }) {
   const firebase = useFirebaseConnection();
   const stats = useControlStats();
+  const { baseUrl, presetId } = usePiConnection();
   const [backendMs, setBackendMs] = useState(null);
   const [mongo, setMongo] = useState(null);
 
@@ -56,6 +58,7 @@ export default function SystemHealth({ link, diagnostics, camera, linkInfo }) {
     <Panel id="health" title="System & Link Diagnostics" aria-label="System health">
       <dl className="grid gap-1.5 text-xs sm:grid-cols-2">
         <Row label="Link mode" value={linkInfo ? `${linkInfo.mode} (${linkInfo.source})` : '--'} />
+        <Row label="Pi backend" value={`${presetId.toUpperCase()} · ${baseUrl}`} />
         <Row label="Sensor WS" value={link} />
         <Row label="Sensor age" value={age} />
         <Row label="Packet interval" value={q.packetIntervalMs ? `${q.packetIntervalMs} ms` : '--'} />

@@ -1,10 +1,10 @@
 import {
   CAMERA_PROXY_PATH,
   FORCE_CAMERA_PROXY,
-  PI_STREAM_URL,
   RTDB_PATHS,
 } from '../config/constants';
 import { normalizeCamera } from '../lib/normalize';
+import { usePiConnection } from './usePiConnection';
 import { useRtdbValue } from './useRtdbValue';
 
 function isMixedContentBlocked(url) {
@@ -12,32 +12,40 @@ function isMixedContentBlocked(url) {
   return window.location.protocol === 'https:' && /^http:\/\//i.test(url);
 }
 
+function isLegacyFunnelUrl(url) {
+  return /tail13799b\.ts\.net/i.test(String(url ?? ''));
+}
+
 /**
  * Resolve the MJPEG stream URL. Priority:
  *   1. FORCE_CAMERA_PROXY → backend proxy (only if CAMERA_PROXY_PATH is configured)
- *   2. /rover/camera/streamUrl in RTDB (dynamic override without redeploying)
- *   3. VITE_CAMERA_STREAM_URL env var
- *   4. PI_STREAM_URL (http://<VITE_PI_HOST>:8000/stream)
+ *   2. Active Pi connection switcher URL (Local Wi-Fi / Tailscale / Custom)
+ *   3. /rover/camera/streamUrl in RTDB (ignoring legacy slow Funnel URLs)
+ *   4. VITE_CAMERA_STREAM_URL env var (ignoring legacy slow Funnel URLs)
  *   5. Backend proxy (when VITE_API_BASE_URL is configured or in dev)
  */
 export function useCameraConfig() {
+  const { streamUrl: piStreamUrl, presetId } = usePiConnection();
   const { data, loading } = useRtdbValue(RTDB_PATHS.camera, normalizeCamera);
 
   let streamUrl = null;
   let source = 'none';
 
+  const envUrl = import.meta.env.VITE_CAMERA_STREAM_URL;
+  const rtdbUrl = !loading ? data?.streamUrl : null;
+
   if (FORCE_CAMERA_PROXY && CAMERA_PROXY_PATH) {
     streamUrl = CAMERA_PROXY_PATH;
     source = 'proxy';
-  } else if (!loading && data?.streamUrl) {
-    streamUrl = data.streamUrl;
+  } else if (piStreamUrl) {
+    streamUrl = piStreamUrl;
+    source = presetId === 'wifi' ? 'lan' : presetId === 'tailscale' ? 'tailscale' : 'custom';
+  } else if (rtdbUrl && !isLegacyFunnelUrl(rtdbUrl)) {
+    streamUrl = rtdbUrl;
     source = 'rtdb';
-  } else if (import.meta.env.VITE_CAMERA_STREAM_URL) {
-    streamUrl = import.meta.env.VITE_CAMERA_STREAM_URL;
+  } else if (envUrl && !isLegacyFunnelUrl(envUrl)) {
+    streamUrl = envUrl;
     source = 'env';
-  } else if (PI_STREAM_URL) {
-    streamUrl = PI_STREAM_URL;
-    source = 'pi';
   } else if (CAMERA_PROXY_PATH) {
     streamUrl = CAMERA_PROXY_PATH;
     source = 'proxy';

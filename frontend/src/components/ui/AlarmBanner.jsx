@@ -12,6 +12,8 @@ function formatUtcTime(ms) {
 
 const ALARM_KEYS = [
   { key: 'flame', label: 'FLAME' },
+  { key: 'gasAlert', label: 'GAS ALERT' },
+  { key: 'tiltAlert', label: 'TILT ALERT' },
   { key: 'mq2', label: 'MQ-2 GAS' },
   { key: 'mq5', label: 'MQ-5 GAS' },
   { key: 'mq6', label: 'MQ-6 GAS' },
