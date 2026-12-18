@@ -12,16 +12,12 @@ function isMixedContentBlocked(url) {
   return window.location.protocol === 'https:' && /^http:\/\//i.test(url);
 }
 
-function isLegacyFunnelUrl(url) {
-  return /tail13799b\.ts\.net/i.test(String(url ?? ''));
-}
-
 /**
  * Resolve the MJPEG stream URL. Priority:
  *   1. FORCE_CAMERA_PROXY → backend proxy (only if CAMERA_PROXY_PATH is configured)
- *   2. Active Pi connection switcher URL (Local Wi-Fi / Tailscale / Custom)
- *   3. /rover/camera/streamUrl in RTDB (ignoring legacy slow Funnel URLs)
- *   4. VITE_CAMERA_STREAM_URL env var (ignoring legacy slow Funnel URLs)
+ *   2. Active Pi connection switcher URL (PUBLIC / LAN / TS / Custom)
+ *   3. /rover/camera/streamUrl in RTDB
+ *   4. VITE_CAMERA_STREAM_URL env var
  *   5. Backend proxy (when VITE_API_BASE_URL is configured or in dev)
  */
 export function useCameraConfig() {
@@ -39,11 +35,11 @@ export function useCameraConfig() {
     source = 'proxy';
   } else if (piStreamUrl) {
     streamUrl = piStreamUrl;
-    source = presetId === 'wifi' ? 'lan' : presetId === 'tailscale' ? 'tailscale' : 'custom';
-  } else if (rtdbUrl && !isLegacyFunnelUrl(rtdbUrl)) {
+    source = presetId === 'public' ? 'public' : presetId === 'wifi' ? 'lan' : presetId === 'tailscale' ? 'tailscale' : 'custom';
+  } else if (rtdbUrl) {
     streamUrl = rtdbUrl;
     source = 'rtdb';
-  } else if (envUrl && !isLegacyFunnelUrl(envUrl)) {
+  } else if (envUrl) {
     streamUrl = envUrl;
     source = 'env';
   } else if (CAMERA_PROXY_PATH) {

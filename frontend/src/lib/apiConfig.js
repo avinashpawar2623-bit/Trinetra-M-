@@ -16,15 +16,14 @@ export function resolveApiUrl(pathname = '', baseUrl = '') {
   return cleanPath ? `${cleanBase}/${cleanPath}` : cleanBase;
 }
 
-export function buildPiConfig({ host = '', port = '', defaultBaseUrl = 'http://vsit.local:8000' } = {}) {
+export function buildPiConfig({ host = '', port = '', defaultBaseUrl = 'https://vsit.tail13799b.ts.net' } = {}) {
   const piHost = String(host ?? '').trim();
   const piPort = String(port ?? '').trim();
-  const isLegacyFunnel = /tail13799b\.ts\.net/i.test(piHost);
 
   let baseUrl = defaultBaseUrl;
-  if (piHost && !isLegacyFunnel) {
+  if (piHost) {
     const cleanHost = piHost.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    const httpScheme = /^https:\/\//i.test(piHost) ? 'https' : 'http';
+    const httpScheme = /^https:\/\//i.test(piHost) ? 'https' : (piPort ? 'http' : 'https');
     const portSuffix = piPort && !cleanHost.includes(':') ? `:${piPort}` : '';
     baseUrl = `${httpScheme}://${cleanHost}${portSuffix}`;
   }

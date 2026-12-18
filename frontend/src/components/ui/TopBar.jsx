@@ -68,7 +68,13 @@ export default function TopBar({
   }, [urlMenuOpen]);
 
   const activePresetLabel =
-    presetId === 'wifi' ? 'LAN' : presetId === 'tailscale' ? 'TS' : 'CUSTOM';
+    presetId === 'public'
+      ? 'PUBLIC'
+      : presetId === 'wifi'
+        ? 'LAN'
+        : presetId === 'tailscale'
+          ? 'TS'
+          : 'CUSTOM';
 
   const batText = battery !== null && battery !== undefined ? `${Math.round(battery)}%` : '--%';
   const batColor =

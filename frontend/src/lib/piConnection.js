@@ -1,16 +1,24 @@
 /**
  * Single source of truth for the Raspberry Pi backend URL.
  * Saved in localStorage so operators can switch instantly between:
- *   - Local Wi-Fi (default / lowest lag): http://vsit.local:8000
- *   - Remote Tailscale (direct WireGuard): http://100.110.150.72:8000
+ *   - PUBLIC (default): https://vsit.tail13799b.ts.net
+ *   - LAN:              http://vsit.local:8000
+ *   - TS:               http://100.110.150.72:8000
  *   - Custom URL
  *
- * Avoids any hardcoded dependency on slow Tailscale Funnel URLs.
+ * Automatically derives wss:// for https:// URLs and ws:// for http:// URLs.
  */
 
 export const PI_URL_STORAGE_KEY = 'trinetra.piBaseUrl';
 
 export const PI_URL_PRESETS = [
+  {
+    id: 'public',
+    label: 'Public HTTPS',
+    shortLabel: 'PUBLIC',
+    url: 'https://vsit.tail13799b.ts.net',
+    description: 'Default Tailscale Funnel HTTPS endpoint',
+  },
   {
     id: 'wifi',
     label: 'Local Wi-Fi',
@@ -27,7 +35,8 @@ export const PI_URL_PRESETS = [
   },
 ];
 
-export const DEFAULT_PI_BASE_URL = PI_URL_PRESETS[0].url;
+export const DEFAULT_PI_BASE_URL =
+  sanitizePiBaseUrl(import.meta.env.VITE_API_URL) || PI_URL_PRESETS[0].url;
 
 export function sanitizePiBaseUrl(raw) {
   let value = String(raw ?? '').trim();
@@ -47,30 +56,31 @@ export function httpToWsUrl(baseUrl) {
   return `${clean.replace(/^http:\/\//i, 'ws://')}/ws`;
 }
 
-function isLegacyFunnelUrl(url) {
-  return /tail13799b\.ts\.net/i.test(String(url ?? ''));
-}
-
 function readInitialBaseUrl() {
   try {
     const saved = sanitizePiBaseUrl(localStorage.getItem(PI_URL_STORAGE_KEY));
-    if (saved && !isLegacyFunnelUrl(saved)) {
+    if (saved) {
       return saved;
     }
   } catch {
     // Ignore storage errors
   }
 
+  const envApiUrl = sanitizePiBaseUrl(import.meta.env.VITE_API_URL);
+  if (envApiUrl) {
+    return envApiUrl;
+  }
+
   const envHost = String(import.meta.env.VITE_PI_HOST ?? '').trim();
   const envPort = String(import.meta.env.VITE_PI_PORT ?? '').trim();
-  if (envHost && !isLegacyFunnelUrl(envHost)) {
+  if (envHost) {
     const cleanHost = envHost.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    const scheme = /^https:\/\//i.test(envHost) ? 'https' : 'http';
+    const scheme = /^https:\/\//i.test(envHost) ? 'https' : (envPort ? 'http' : 'https');
     const portSuffix = envPort && !cleanHost.includes(':') ? `:${envPort}` : '';
     return sanitizePiBaseUrl(`${scheme}://${cleanHost}${portSuffix}`);
   }
 
-  return DEFAULT_PI_BASE_URL;
+  return PI_URL_PRESETS[0].url;
 }
 
 let currentBaseUrl = readInitialBaseUrl();
@@ -119,13 +129,16 @@ export function getPiConnectionSnapshot() {
 
 export function setPiBaseUrl(nextRaw) {
   const next = sanitizePiBaseUrl(nextRaw);
-  if (!next || next === currentBaseUrl) return currentBaseUrl;
-  currentBaseUrl = next;
+  if (!next) return currentBaseUrl;
+  // Always persist the operator's selection in localStorage so a refresh
+  // keeps it selected even if it matches the initial default.
   try {
     localStorage.setItem(PI_URL_STORAGE_KEY, next);
   } catch {
     // Ignore storage errors
   }
+  if (next === currentBaseUrl) return currentBaseUrl;
+  currentBaseUrl = next;
   const snap = getPiConnectionSnapshot();
   listeners.forEach((fn) => fn(snap));
   return currentBaseUrl;
@@ -135,4 +148,3 @@ export function subscribePiConnection(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
-
