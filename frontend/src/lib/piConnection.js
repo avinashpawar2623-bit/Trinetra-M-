@@ -71,7 +71,14 @@ function readManualOverride() {
   try {
     const mode = localStorage.getItem(PI_URL_MODE_KEY);
     if (mode !== 'manual') return '';
-    return sanitizePiBaseUrl(localStorage.getItem(PI_URL_STORAGE_KEY));
+    const saved = sanitizePiBaseUrl(localStorage.getItem(PI_URL_STORAGE_KEY));
+    // Never let a stale copy of the fallback URL block AUTO/RTDB discovery.
+    if (!saved || saved.toLowerCase() === FALLBACK_PI_URL.toLowerCase()) {
+      localStorage.removeItem(PI_URL_MODE_KEY);
+      localStorage.removeItem(PI_URL_STORAGE_KEY);
+      return '';
+    }
+    return saved;
   } catch {
     return '';
   }
@@ -199,6 +206,7 @@ export function startRoverConfigListener() {
   if (!rtdb) {
     rtdbStatus = 'unavailable';
     rtdbError = 'Realtime Database is not configured';
+    console.warn('[TRINETRA RTDB] Cannot listen on rover_config/live: RTDB is not configured.');
     notifyListeners();
     return () => {};
   }
@@ -210,6 +218,7 @@ export function startRoverConfigListener() {
     notifyListeners();
 
     const configRef = ref(rtdb, 'rover_config/live');
+    console.info('[TRINETRA RTDB] Subscribing to rover_config/live');
     rtdbUnsub = onValue(
       configRef,
       (snap) => {
@@ -218,22 +227,30 @@ export function startRoverConfigListener() {
           rtdbUpdatedAt = null;
           rtdbStatus = 'missing';
           rtdbError = null;
+          console.warn('[TRINETRA RTDB] rover_config/live does not exist; using fallback URL.');
           recomputeAndNotify(true);
           return;
         }
         const data = snap.val();
-        const url = sanitizePiBaseUrl(data?.api_url);
+        const rawUrl = typeof data === 'string' ? data : data?.api_url;
+        const url = sanitizePiBaseUrl(rawUrl);
         const updatedAt = typeof data?.updated_at === 'string' ? data.updated_at : null;
 
         rtdbApiUrl = url;
         rtdbUpdatedAt = updatedAt;
         rtdbStatus = url ? 'live' : 'missing';
         rtdbError = null;
+        if (url) {
+          console.info('[TRINETRA RTDB] Live api_url received:', url, updatedAt ? `(${updatedAt})` : '');
+        } else {
+          console.warn('[TRINETRA RTDB] rover_config/live exists but api_url is empty:', data);
+        }
         recomputeAndNotify(true);
       },
       (err) => {
         rtdbStatus = 'error';
         rtdbError = err?.message || 'Permission denied or offline';
+        console.error('[TRINETRA RTDB] Failed to read rover_config/live:', err);
         recomputeAndNotify(true);
       },
     );

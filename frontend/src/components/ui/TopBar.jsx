@@ -46,6 +46,7 @@ export default function TopBar({
     source,
     rtdbUrl,
     rtdbStatus,
+    rtdbError,
     setBaseUrl,
     setAutoMode,
   } = usePiConnection();
@@ -226,6 +227,11 @@ export default function TopBar({
                     );
                   })}
                 </div>
+                {rtdbError && (
+                  <p className="mt-1.5 rounded-[2px] border border-[var(--warn)]/40 bg-[var(--bg)] px-2 py-1 font-mono text-[10px] text-[var(--warn)]">
+                    RTDB: {rtdbError}
+                  </p>
+                )}
                 <form
                   className="mt-2 space-y-1.5 border-t border-[var(--line)] pt-2"
                   onSubmit={(e) => {
