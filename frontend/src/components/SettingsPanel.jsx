@@ -24,7 +24,19 @@ export default function SettingsPanel({ open = false, onClose }) {
   const [tab, setTab] = useState('keys');
   const [listeningFor, setListeningFor] = useState(null);
   const { bindings, setBinding } = useKeybindings();
-  const { baseUrl, wsUrl, streamUrl, presetId, setBaseUrl } = usePiConnection();
+  const {
+    baseUrl,
+    wsUrl,
+    streamUrl,
+    presetId,
+    source,
+    firestoreUrl,
+    firestoreUpdatedAt,
+    firestoreStatus,
+    firestoreError,
+    setBaseUrl,
+    setAutoMode,
+  } = usePiConnection();
   const [customDraft, setCustomDraft] = useState(baseUrl);
   const drawerRef = useRef(null);
 
@@ -169,11 +181,17 @@ export default function SettingsPanel({ open = false, onClose }) {
               <div className="space-y-1.5">
                 {PI_URL_PRESETS.map((preset) => {
                   const active = presetId === preset.id;
+                  const displayUrl = preset.isAuto
+                    ? (firestoreUrl || preset.url)
+                    : preset.url;
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setBaseUrl(preset.url)}
+                      onClick={() => {
+                        if (preset.isAuto) setAutoMode();
+                        else setBaseUrl(preset.url);
+                      }}
                       className={`w-full rounded-[2px] border px-2.5 py-2 text-left ${
                         active
                           ? 'border-[var(--accent)] bg-[var(--panel-2)]'
@@ -185,10 +203,12 @@ export default function SettingsPanel({ open = false, onClose }) {
                           {preset.label}
                         </span>
                         <span className="font-mono text-[9px] uppercase text-[var(--accent)]">
-                          {active ? 'ACTIVE' : preset.shortLabel}
+                          {active
+                            ? (preset.isAuto && source === 'firestore' ? 'AUTO · FS' : 'ACTIVE')
+                            : preset.shortLabel}
                         </span>
                       </div>
-                      <p className="font-mono text-[10px] text-[var(--muted)]">{preset.url}</p>
+                      <p className="font-mono text-[10px] text-[var(--muted)]">{displayUrl}</p>
                       <p className="mt-0.5 text-[10px] text-[var(--muted)]">{preset.description}</p>
                     </button>
                   );
@@ -223,6 +243,20 @@ export default function SettingsPanel({ open = false, onClose }) {
               </form>
 
               <dl className="space-y-1 border-t border-[var(--line)] pt-2.5 font-mono text-[10px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--muted)]">Source</dt>
+                  <dd className="uppercase text-[var(--accent)]">{source}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[var(--muted)]">Firestore</dt>
+                  <dd className="truncate text-[var(--text)]">
+                    {firestoreStatus}
+                    {firestoreUpdatedAt ? ` · ${firestoreUpdatedAt}` : ''}
+                  </dd>
+                </div>
+                {firestoreError && (
+                  <p className="text-[10px] text-[var(--warn)]">{firestoreError}</p>
+                )}
                 <div className="flex justify-between gap-2">
                   <dt className="text-[var(--muted)]">HTTP</dt>
                   <dd className="truncate text-[var(--text)]">{baseUrl}</dd>

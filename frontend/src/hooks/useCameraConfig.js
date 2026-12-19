@@ -21,7 +21,7 @@ function isMixedContentBlocked(url) {
  *   5. Backend proxy (when VITE_API_BASE_URL is configured or in dev)
  */
 export function useCameraConfig() {
-  const { streamUrl: piStreamUrl, presetId } = usePiConnection();
+  const { streamUrl: piStreamUrl, presetId, source: connSource } = usePiConnection();
   const { data, loading } = useRtdbValue(RTDB_PATHS.camera, normalizeCamera);
 
   let streamUrl = null;
@@ -35,7 +35,15 @@ export function useCameraConfig() {
     source = 'proxy';
   } else if (piStreamUrl) {
     streamUrl = piStreamUrl;
-    source = presetId === 'public' ? 'public' : presetId === 'wifi' ? 'lan' : presetId === 'tailscale' ? 'tailscale' : 'custom';
+    if (presetId === 'public') {
+      source = connSource === 'firestore' ? 'auto-fs' : 'public';
+    } else if (presetId === 'wifi') {
+      source = 'lan';
+    } else if (presetId === 'tailscale') {
+      source = 'tailscale';
+    } else {
+      source = 'custom';
+    }
   } else if (rtdbUrl) {
     streamUrl = rtdbUrl;
     source = 'rtdb';

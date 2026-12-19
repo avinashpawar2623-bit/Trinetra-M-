@@ -40,7 +40,15 @@ export default function TopBar({
   onOpenSettings,
 }) {
   const { theme, toggleTheme } = useTheme();
-  const { baseUrl, presetId, setBaseUrl } = usePiConnection();
+  const {
+    baseUrl,
+    presetId,
+    source,
+    firestoreUrl,
+    firestoreStatus,
+    setBaseUrl,
+    setAutoMode,
+  } = usePiConnection();
   const [urlMenuOpen, setUrlMenuOpen] = useState(false);
   const [customDraft, setCustomDraft] = useState(baseUrl);
   const urlMenuRef = useRef(null);
@@ -69,7 +77,7 @@ export default function TopBar({
 
   const activePresetLabel =
     presetId === 'public'
-      ? 'PUBLIC'
+      ? (source === 'firestore' ? 'AUTO' : 'PUBLIC')
       : presetId === 'wifi'
         ? 'LAN'
         : presetId === 'tailscale'
@@ -177,12 +185,24 @@ export default function TopBar({
                 <div className="space-y-1">
                   {PI_URL_PRESETS.map((preset) => {
                     const active = presetId === preset.id;
+                    const displayUrl = preset.isAuto
+                      ? (firestoreUrl || preset.url)
+                      : preset.url;
+                    const statusBadge = preset.isAuto
+                      ? (active
+                        ? (firestoreStatus === 'live' ? 'AUTO · FS' : 'AUTO')
+                        : 'AUTO')
+                      : (active ? 'ACTIVE' : preset.shortLabel);
                     return (
                       <button
                         key={preset.id}
                         type="button"
                         onClick={() => {
-                          setBaseUrl(preset.url);
+                          if (preset.isAuto) {
+                            setAutoMode();
+                          } else {
+                            setBaseUrl(preset.url);
+                          }
                           setUrlMenuOpen(false);
                         }}
                         className={`flex w-full items-center justify-between gap-2 rounded-[2px] border px-2 py-1.5 text-left ${
@@ -196,11 +216,11 @@ export default function TopBar({
                             {preset.label}
                           </span>
                           <span className="block truncate font-mono text-[10px] text-[var(--muted)]">
-                            {preset.url}
+                            {displayUrl}
                           </span>
                         </span>
                         <span className="shrink-0 font-mono text-[9px] uppercase text-[var(--accent)]">
-                          {active ? 'ACTIVE' : preset.shortLabel}
+                          {statusBadge}
                         </span>
                       </button>
                     );

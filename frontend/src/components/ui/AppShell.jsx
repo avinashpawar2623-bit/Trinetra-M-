@@ -11,6 +11,7 @@ import { useLinkMode } from '../../hooks/useLinkMode';
 import { isRoverOnline } from '../../lib/levels';
 import { canControlRover } from '../../lib/rbac';
 import { syncBufferedCaptures } from '../../services/images';
+import { startRoverConfigListener } from '../../lib/piConnection';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import AlarmBanner from './AlarmBanner';
@@ -54,6 +55,9 @@ export default function AppShell({ user, role, sessionError, children }) {
   const linkInfo = useLinkMode();
 
   const online = isRoverOnline(status.data, now, linkInfo.staleStatusMs);
+
+  // Listen in real time to Firestore rover_config/live for automatic URL discovery
+  useEffect(() => startRoverConfigListener(), []);
 
   // Sync buffered 5s captures from the Pi automatically when network/Pi WS returns
   const prevPiLinkRef = useRef(linkInfo.piLink);

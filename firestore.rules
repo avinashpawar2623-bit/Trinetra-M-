@@ -41,6 +41,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Live rover endpoint discovery: any signed-in user can read; updated by Pi/Admin SDK.
+    match /rover_config/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
     // Everything else is denied.
     match /{document=**} {
       allow read, write: if false;
