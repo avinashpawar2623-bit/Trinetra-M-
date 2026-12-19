@@ -36,7 +36,7 @@ export function useCameraConfig() {
   } else if (piStreamUrl) {
     streamUrl = piStreamUrl;
     if (presetId === 'public') {
-      source = connSource === 'firestore' ? 'auto-fs' : 'public';
+      source = connSource === 'rtdb' ? 'auto-rtdb' : 'public';
     } else if (presetId === 'wifi') {
       source = 'lan';
     } else if (presetId === 'tailscale') {

@@ -2,6 +2,12 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "rover_config": {
+      "live": {
+        ".read": "auth != null",
+        ".write": false
+      }
+    },
     "rover": {
       ".read": false,
       ".write": false,

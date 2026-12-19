@@ -30,10 +30,10 @@ export default function SettingsPanel({ open = false, onClose }) {
     streamUrl,
     presetId,
     source,
-    firestoreUrl,
-    firestoreUpdatedAt,
-    firestoreStatus,
-    firestoreError,
+    rtdbUrl,
+    rtdbUpdatedAt,
+    rtdbStatus,
+    rtdbError,
     setBaseUrl,
     setAutoMode,
   } = usePiConnection();
@@ -182,7 +182,7 @@ export default function SettingsPanel({ open = false, onClose }) {
                 {PI_URL_PRESETS.map((preset) => {
                   const active = presetId === preset.id;
                   const displayUrl = preset.isAuto
-                    ? (firestoreUrl || preset.url)
+                    ? (rtdbUrl || preset.url)
                     : preset.url;
                   return (
                     <button
@@ -204,7 +204,7 @@ export default function SettingsPanel({ open = false, onClose }) {
                         </span>
                         <span className="font-mono text-[9px] uppercase text-[var(--accent)]">
                           {active
-                            ? (preset.isAuto && source === 'firestore' ? 'AUTO · FS' : 'ACTIVE')
+                            ? (preset.isAuto && source === 'rtdb' ? 'AUTO · RTDB' : 'ACTIVE')
                             : preset.shortLabel}
                         </span>
                       </div>
@@ -248,14 +248,14 @@ export default function SettingsPanel({ open = false, onClose }) {
                   <dd className="uppercase text-[var(--accent)]">{source}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-[var(--muted)]">Firestore</dt>
+                  <dt className="text-[var(--muted)]">RTDB</dt>
                   <dd className="truncate text-[var(--text)]">
-                    {firestoreStatus}
-                    {firestoreUpdatedAt ? ` · ${firestoreUpdatedAt}` : ''}
+                    {rtdbStatus}
+                    {rtdbUpdatedAt ? ` · ${rtdbUpdatedAt}` : ''}
                   </dd>
                 </div>
-                {firestoreError && (
-                  <p className="text-[10px] text-[var(--warn)]">{firestoreError}</p>
+                {rtdbError && (
+                  <p className="text-[10px] text-[var(--warn)]">{rtdbError}</p>
                 )}
                 <div className="flex justify-between gap-2">
                   <dt className="text-[var(--muted)]">HTTP</dt>

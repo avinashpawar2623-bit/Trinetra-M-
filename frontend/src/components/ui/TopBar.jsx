@@ -44,8 +44,8 @@ export default function TopBar({
     baseUrl,
     presetId,
     source,
-    firestoreUrl,
-    firestoreStatus,
+    rtdbUrl,
+    rtdbStatus,
     setBaseUrl,
     setAutoMode,
   } = usePiConnection();
@@ -77,7 +77,7 @@ export default function TopBar({
 
   const activePresetLabel =
     presetId === 'public'
-      ? (source === 'firestore' ? 'AUTO' : 'PUBLIC')
+      ? (source === 'rtdb' ? 'AUTO' : 'PUBLIC')
       : presetId === 'wifi'
         ? 'LAN'
         : presetId === 'tailscale'
@@ -186,11 +186,11 @@ export default function TopBar({
                   {PI_URL_PRESETS.map((preset) => {
                     const active = presetId === preset.id;
                     const displayUrl = preset.isAuto
-                      ? (firestoreUrl || preset.url)
+                      ? (rtdbUrl || preset.url)
                       : preset.url;
                     const statusBadge = preset.isAuto
                       ? (active
-                        ? (firestoreStatus === 'live' ? 'AUTO · FS' : 'AUTO')
+                        ? (rtdbStatus === 'live' ? 'AUTO · RTDB' : 'AUTO')
                         : 'AUTO')
                       : (active ? 'ACTIVE' : preset.shortLabel);
                     return (

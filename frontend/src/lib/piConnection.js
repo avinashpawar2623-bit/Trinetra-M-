@@ -4,15 +4,15 @@
  * Priority order:
  *   1. Manual override in localStorage (ONLY when user explicitly clicks LAN,
  *      TS, or saves a Custom URL).
- *   2. Real-time Firestore document `rover_config/live` (`api_url`, `updated_at`)
- *      when in default AUTO / PUBLIC mode.
+ *   2. Real-time Firebase Realtime Database path `rover_config/live`
+ *      (`api_url`, `updated_at`) when in default AUTO / PUBLIC mode.
  *   3. Fallback: `import.meta.env.VITE_API_URL` or `https://vsit.tail13799b.ts.net`
- *      until Firestore responds.
+ *      until RTDB responds.
  *
  * Automatically derives wss:// for https:// URLs and ws:// for http:// URLs.
  */
-import { doc, onSnapshot } from 'firebase/firestore';
-import { firestore } from './firebase';
+import { onValue, ref } from 'firebase/database';
+import { rtdb } from './firebase';
 
 export const PI_URL_STORAGE_KEY = 'trinetra.piBaseUrl';
 export const PI_URL_MODE_KEY = 'trinetra.piUrlMode';
@@ -26,7 +26,7 @@ export const PI_URL_PRESETS = [
     shortLabel: 'PUBLIC',
     url: FALLBACK_PI_URL,
     isAuto: true,
-    description: 'Auto-discovers live URL from Firestore rover_config/live',
+    description: 'Auto-discovers live URL from RTDB rover_config/live',
   },
   {
     id: 'wifi',
@@ -78,17 +78,17 @@ function readManualOverride() {
 }
 
 let manualOverrideUrl = readManualOverride();
-let firestoreApiUrl = '';
-let firestoreUpdatedAt = null;
-let firestoreStatus = firestore ? 'idle' : 'unavailable';
-let firestoreError = null;
+let rtdbApiUrl = '';
+let rtdbUpdatedAt = null;
+let rtdbStatus = rtdb ? 'idle' : 'unavailable';
+let rtdbError = null;
 
 function resolveBaseUrl() {
   if (manualOverrideUrl) {
     return { url: manualOverrideUrl, source: 'manual' };
   }
-  if (firestoreApiUrl) {
-    return { url: firestoreApiUrl, source: 'firestore' };
+  if (rtdbApiUrl) {
+    return { url: rtdbApiUrl, source: 'rtdb' };
   }
   return { url: DEFAULT_PI_BASE_URL, source: 'fallback' };
 }
@@ -149,12 +149,12 @@ export function getPiConnectionSnapshot() {
     streamUrl: getPiStreamUrl(resolved.url),
     snapshotUrl: getPiSnapshotUrl(resolved.url),
     presetId: getActivePiPresetId(),
-    source: resolved.source, // 'manual' | 'firestore' | 'fallback'
+    source: resolved.source, // 'manual' | 'rtdb' | 'fallback'
     manualOverride: Boolean(manualOverrideUrl),
-    firestoreUrl: firestoreApiUrl || null,
-    firestoreUpdatedAt,
-    firestoreStatus,
-    firestoreError,
+    rtdbUrl: rtdbApiUrl || null,
+    rtdbUpdatedAt,
+    rtdbStatus,
+    rtdbError,
   };
 }
 
@@ -173,7 +173,7 @@ export function setPiBaseUrl(nextRaw) {
   return resolved.url;
 }
 
-/** Clear any manual override and return to AUTO / PUBLIC (Firestore discovery). */
+/** Clear any manual override and return to AUTO / PUBLIC (RTDB discovery). */
 export function setPiAutoMode() {
   manualOverrideUrl = '';
   try {
@@ -191,61 +191,61 @@ export function subscribePiConnection(fn) {
   return () => listeners.delete(fn);
 }
 
-// ── Real-time Firestore listener for rover_config/live ───────────────────────
-let fsUnsub = null;
-let fsRefCount = 0;
+// ── Real-time Firebase RTDB listener for rover_config/live ───────────────────
+let rtdbUnsub = null;
+let rtdbRefCount = 0;
 
 export function startRoverConfigListener() {
-  if (!firestore) {
-    firestoreStatus = 'unavailable';
-    firestoreError = 'Firestore is not configured';
+  if (!rtdb) {
+    rtdbStatus = 'unavailable';
+    rtdbError = 'Realtime Database is not configured';
     notifyListeners();
     return () => {};
   }
 
-  fsRefCount += 1;
-  if (!fsUnsub) {
-    firestoreStatus = 'listening';
-    firestoreError = null;
+  rtdbRefCount += 1;
+  if (!rtdbUnsub) {
+    rtdbStatus = 'listening';
+    rtdbError = null;
     notifyListeners();
 
-    const docRef = doc(firestore, 'rover_config', 'live');
-    fsUnsub = onSnapshot(
-      docRef,
+    const configRef = ref(rtdb, 'rover_config/live');
+    rtdbUnsub = onValue(
+      configRef,
       (snap) => {
         if (!snap.exists()) {
-          firestoreApiUrl = '';
-          firestoreUpdatedAt = null;
-          firestoreStatus = 'missing';
-          firestoreError = null;
+          rtdbApiUrl = '';
+          rtdbUpdatedAt = null;
+          rtdbStatus = 'missing';
+          rtdbError = null;
           recomputeAndNotify(true);
           return;
         }
-        const data = snap.data();
+        const data = snap.val();
         const url = sanitizePiBaseUrl(data?.api_url);
         const updatedAt = typeof data?.updated_at === 'string' ? data.updated_at : null;
 
-        firestoreApiUrl = url;
-        firestoreUpdatedAt = updatedAt;
-        firestoreStatus = url ? 'live' : 'missing';
-        firestoreError = null;
+        rtdbApiUrl = url;
+        rtdbUpdatedAt = updatedAt;
+        rtdbStatus = url ? 'live' : 'missing';
+        rtdbError = null;
         recomputeAndNotify(true);
       },
       (err) => {
-        firestoreStatus = 'error';
-        firestoreError = err?.message || 'Permission denied or offline';
+        rtdbStatus = 'error';
+        rtdbError = err?.message || 'Permission denied or offline';
         recomputeAndNotify(true);
       },
     );
   }
 
   return () => {
-    fsRefCount -= 1;
-    if (fsRefCount <= 0) {
-      fsRefCount = 0;
-      if (fsUnsub) {
-        fsUnsub();
-        fsUnsub = null;
+    rtdbRefCount -= 1;
+    if (rtdbRefCount <= 0) {
+      rtdbRefCount = 0;
+      if (rtdbUnsub) {
+        rtdbUnsub();
+        rtdbUnsub = null;
       }
     }
   };

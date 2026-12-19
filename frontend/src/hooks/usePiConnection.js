@@ -8,7 +8,7 @@ import {
 
 /**
  * Reactive hook for the currently active Raspberry Pi backend URL.
- * Updates automatically when Firestore `rover_config/live` changes (in AUTO/PUBLIC mode)
+ * Updates automatically when RTDB `rover_config/live` changes (in AUTO/PUBLIC mode)
  * or when the operator picks a manual override (LAN, TS, or custom URL).
  */
 export function usePiConnection() {

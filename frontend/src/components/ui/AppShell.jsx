@@ -56,7 +56,7 @@ export default function AppShell({ user, role, sessionError, children }) {
 
   const online = isRoverOnline(status.data, now, linkInfo.staleStatusMs);
 
-  // Listen in real time to Firestore rover_config/live for automatic URL discovery
+  // Listen in real time to Firebase RTDB rover_config/live for automatic URL discovery
   useEffect(() => startRoverConfigListener(), []);
 
   // Sync buffered 5s captures from the Pi automatically when network/Pi WS returns
