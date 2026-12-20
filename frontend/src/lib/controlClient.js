@@ -194,9 +194,24 @@ export async function sendCameraModeCommand(mode) {
   return { ok: res.ok, status: res.status };
 }
 
+const AUTONOMY_MODE_MAP = {
+  off: 'off',
+  0: 'off',
+  '0': 'off',
+  stop: 'off',
+  assist: 'assist',
+  semi: 'assist',
+  4: 'assist',
+  '4': 'assist',
+  auto: 'auto',
+  full: 'auto',
+  5: 'auto',
+  '5': 'auto',
+};
+
 export async function sendAutonomyCommand(mode) {
-  const valid = ['off', 'assist', 'auto'];
-  const next = valid.includes(mode) ? mode : 'off';
+  const key = typeof mode === 'string' ? mode.trim().toLowerCase() : mode;
+  const next = AUTONOMY_MODE_MAP[key] ?? 'off';
   const res = await fetch(`${getPiBaseUrl()}/autonomy`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

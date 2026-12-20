@@ -7,11 +7,19 @@ const REMOTE_MODE_LABELS = {
   0: 'DRIVE',
   1: 'ARM',
   2: 'ONLINE',
-  3: 'SEMI-AUTO',
-  4: 'FULL AUTO',
 };
 
-const AUTONOMY_MODES = ['off', 'assist', 'auto'];
+const LORA_AUTO_MODES = [
+  { id: 'off', code: 0, label: 'Off' },
+  { id: 'assist', code: 4, label: 'Mode 4: Semi-Auto' },
+  { id: 'auto', code: 5, label: 'Mode 5: Full Auto' },
+];
+
+const LORA_AUTO_LABELS = {
+  off: '0 · Off',
+  assist: '4 · Semi-Auto',
+  auto: '5 · Full Auto',
+};
 
 function fmtNum(val, digits = 1, unit = '') {
   if (typeof val !== 'number' || !Number.isFinite(val)) return '--';
@@ -63,7 +71,7 @@ function Metric({ label, value, tone }) {
  *   - Wheel encoder (optional)
  *   - Pi & camera health + Rover modes & autonomy toggle
  */
-export default function HardwareTelemetryPanel({ sensors }) {
+export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
   const [autoPending, setAutoPending] = useState(false);
 
   const remoteModeLabel =
@@ -71,7 +79,10 @@ export default function HardwareTelemetryPanel({ sensors }) {
       ? `${sensors.remoteMode} · ${REMOTE_MODE_LABELS[sensors.remoteMode] ?? 'UNKNOWN'}`
       : '--';
 
+  const autoModeLabel = sensors?.autoMode ? LORA_AUTO_LABELS[sensors.autoMode] ?? sensors.autoMode : '--';
+
   async function handleAutonomy(mode) {
+    if (!canControl) return;
     setAutoPending(true);
     try {
       await sendAutonomyCommand(mode);
@@ -88,27 +99,27 @@ export default function HardwareTelemetryPanel({ sensors }) {
       alert={sensors?.tiltAlert === true}
       meta={
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-[10px] text-[var(--muted)]">Autonomy:</span>
+          <span className="font-mono text-[10px] text-[var(--muted)]">LoRa Auto:</span>
           <div
             role="group"
-            aria-label="Autonomy mode"
+            aria-label="LoRa automation mode"
             className="inline-flex rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-0.5"
           >
-            {AUTONOMY_MODES.map((m) => {
-              const active = sensors?.autoMode === m;
+            {LORA_AUTO_MODES.map((m) => {
+              const active = sensors?.autoMode === m.id;
               return (
                 <button
-                  key={m}
+                  key={m.id}
                   type="button"
-                  disabled={autoPending}
-                  onClick={() => handleAutonomy(m)}
-                  className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                  disabled={autoPending || !canControl}
+                  onClick={() => handleAutonomy(m.id)}
+                  className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] ${
                     active
                       ? 'border border-[var(--accent)]/50 bg-[var(--panel-2)] text-[var(--accent)]'
                       : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
                   } disabled:opacity-50`}
                 >
-                  {m}
+                  {m.label}
                 </button>
               );
             })}
@@ -153,6 +164,8 @@ export default function HardwareTelemetryPanel({ sensors }) {
         <SubCard title="LoRa · Ra-01H (433 MHz)" ok={sensors?.loraOk}>
           <Metric label="RSSI" value={fmtNum(sensors?.loraRssi, 0, ' dBm')} />
           <Metric label="Last RX" value={sensors?.loraLastRx != null ? String(sensors.loraLastRx) : '--'} />
+          <Metric label="Auto Mode" value={autoModeLabel} tone={sensors?.autoMode && sensors.autoMode !== 'off' ? 'var(--accent)' : undefined} />
+          <Metric label="Auto State" value={sensors?.autoState ?? '--'} />
         </SubCard>
 
         {/* Pi & Camera Health */}

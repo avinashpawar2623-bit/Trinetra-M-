@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import DriveControl from './DriveControl';
 import ArmControl from './ArmControl';
-import { usePiApi } from '../../hooks/usePiApi';
+import { usePiApi, sendAutonomyCommand } from '../../hooks/usePiApi';
 import { useControlStats } from '../../hooks/useControlStats';
 import { engageDashboard, releaseToRemote, startModeKeepalive, subscribeDashboardMode } from '../../lib/dashboardMode';
 
@@ -15,12 +15,39 @@ const ARM_SPEED_MIN = 1;
 const ARM_SPEED_MAX = 10;
 const ARM_SPEED_DEFAULT = 5;
 
+const LORA_AUTO_OPTIONS = [
+  { id: 'off', label: 'Off' },
+  { id: 'assist', label: 'Mode 4: Semi-Auto' },
+  { id: 'auto', label: 'Mode 5: Full Auto' },
+];
+
 export default function RoverControlPanel({ disabled = false }) {
-  const { link } = usePiApi();
+  const { link, sensors } = usePiApi();
   const stats = useControlStats();
   const [driveSpeed, setDriveSpeed] = useState(DRIVE_SPEED_DEFAULT);
   const [armSpeed, setArmSpeed] = useState(ARM_SPEED_DEFAULT);
   const [online, setOnline] = useState(false);
+  const [autoPending, setAutoPending] = useState(false);
+
+  const s = sensors?.data;
+  const loraStatusText =
+    s?.loraOk === true
+      ? `LoRa OK${s?.loraRssi != null ? ` (${Math.round(s.loraRssi)} dBm)` : ''}`
+      : s?.loraOk === false
+        ? 'LoRa OFF'
+        : 'LoRa --';
+
+  async function handleLoraAuto(mode) {
+    if (disabled || autoPending) return;
+    setAutoPending(true);
+    try {
+      await sendAutonomyCommand(mode);
+    } catch {
+      // Actual state arrives via /ws
+    } finally {
+      setAutoPending(false);
+    }
+  }
 
   useEffect(() => startModeKeepalive(), []);
   useEffect(() => subscribeDashboardMode(setOnline), []);
@@ -76,6 +103,36 @@ export default function RoverControlPanel({ disabled = false }) {
           tabIndex={-1}
         />
         <span className="speed-value">{armSpeed}/{ARM_SPEED_MAX}</span>
+      </div>
+
+      <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[10px]">
+          <span className="uppercase tracking-[0.06em] text-[var(--muted)]">LoRa Automation</span>
+          <span className={s?.loraOk === true ? 'text-[var(--ok)]' : s?.loraOk === false ? 'text-[var(--warn)]' : 'text-[var(--muted)]'}>
+            {loraStatusText}
+            {s?.autoState ? ` · ${s.autoState}` : ''}
+          </span>
+        </div>
+        <div role="group" aria-label="LoRa automation mode" className="grid grid-cols-3 gap-1">
+          {LORA_AUTO_OPTIONS.map((opt) => {
+            const active = s?.autoMode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={disabled || autoPending}
+                onClick={() => handleLoraAuto(opt.id)}
+                className={`rounded-[2px] border px-1.5 py-1 font-mono text-[10px] ${
+                  active
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                    : 'border-[var(--line)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                } disabled:opacity-50`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <DriveControl disabled={disabled} driveSpeed={driveSpeed} link={link} />

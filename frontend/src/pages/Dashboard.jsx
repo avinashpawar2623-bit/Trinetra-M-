@@ -81,7 +81,7 @@ export default function Dashboard({ role }) {
             />
           )}
           <WaterPumpCard sensors={sensors.data} link={link} now={now} />
-          <HardwareTelemetryPanel sensors={sensors.data} />
+          <HardwareTelemetryPanel sensors={sensors.data} canControl={showController} />
         </div>
       </section>
 
