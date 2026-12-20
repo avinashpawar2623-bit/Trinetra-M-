@@ -263,13 +263,38 @@ export function normalizePiSensors(raw) {
     yoloPaused: optionalBool(raw, ['yolo_paused']),
     espConnected: optionalBool(raw, ['esp_connected']),
 
-    // Rover modes
+    // Rover modes (strictly separated: remoteMode 0..2, loraAutoMode 0/4/5)
     remoteMode: toNumber(raw.remote_mode),
-    autoMode: typeof raw.auto_mode === 'string' ? raw.auto_mode : null,
+    autoMode: normalizeAutoMode(raw.auto_mode ?? raw.lora_auto_mode),
+    loraAutoMode:
+      toNumber(raw.lora_auto_mode) ?? autoModeToLoraCode(normalizeAutoMode(raw.auto_mode)),
     autoState: typeof raw.auto_state === 'string' ? raw.auto_state : null,
 
     deviceTimestamp: toNumber(raw.timestamp ?? raw.ts),
   };
+}
+
+function normalizeAutoMode(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') {
+    if (value === 0) return 'off';
+    if (value === 4) return 'assist';
+    if (value === 5) return 'auto';
+    return null;
+  }
+  if (typeof value !== 'string') return null;
+  const v = value.trim().toLowerCase();
+  if (v === 'off' || v === '0' || v === 'stop') return 'off';
+  if (v === 'assist' || v === 'semi' || v === 'semi-auto' || v === '4') return 'assist';
+  if (v === 'auto' || v === 'full' || v === 'full-auto' || v === '5') return 'auto';
+  return null;
+}
+
+function autoModeToLoraCode(mode) {
+  if (mode === 'off') return 0;
+  if (mode === 'assist') return 4;
+  if (mode === 'auto') return 5;
+  return null;
 }
 
 function optionalBool(raw, keys) {

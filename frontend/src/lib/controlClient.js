@@ -194,15 +194,34 @@ export async function sendCameraModeCommand(mode) {
   return { ok: res.ok, status: res.status };
 }
 
-export async function sendAutonomyCommand(mode) {
-  const valid = ['off', 'assist', 'auto'];
-  const next = valid.includes(mode) ? mode : 'off';
-  const res = await fetch(`${getPiBaseUrl()}/autonomy`, {
+const LORA_MODE_MAP = {
+  0: 0,
+  '0': 0,
+  off: 0,
+  stop: 0,
+  4: 4,
+  '4': 4,
+  assist: 4,
+  semi: 4,
+  5: 5,
+  '5': 5,
+  auto: 5,
+  full: 5,
+};
+
+export async function sendLoraModeCommand(mode) {
+  const key = typeof mode === 'string' ? mode.trim().toLowerCase() : mode;
+  const next = LORA_MODE_MAP[key] ?? 0;
+  const res = await fetch(`${getPiBaseUrl()}/lora_mode`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mode: next }),
   });
   return { ok: res.ok, status: res.status };
+}
+
+export async function sendAutonomyCommand(mode) {
+  return sendLoraModeCommand(mode);
 }
 
 export async function revokeServerSession() {

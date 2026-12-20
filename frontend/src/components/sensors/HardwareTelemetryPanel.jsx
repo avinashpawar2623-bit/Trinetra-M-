@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import Panel from '../ui/Panel';
 import StatusTag from '../ui/StatusTag';
-import { sendAutonomyCommand } from '../../lib/controlClient';
+import { sendLoraModeCommand } from '../../lib/controlClient';
 
 const REMOTE_MODE_LABELS = {
-  0: 'DRIVE',
-  1: 'ARM',
-  2: 'ONLINE',
-  3: 'SEMI-AUTO',
-  4: 'FULL AUTO',
+  0: 'Drive (Remote)',
+  1: 'Arm (Remote)',
+  2: 'Dashboard (ONLINE)',
 };
 
-const AUTONOMY_MODES = ['off', 'assist', 'auto'];
+const LORA_AUTO_MODES = [
+  { code: 0, label: 'Off' },
+  { code: 4, label: 'Mode 4: Semi-Auto' },
+  { code: 5, label: 'Mode 5: Full Auto' },
+];
+
+const LORA_AUTO_LABELS = {
+  0: '0 · Off',
+  4: '4 · Semi-Auto',
+  5: '5 · Full Auto',
+};
 
 function fmtNum(val, digits = 1, unit = '') {
   if (typeof val !== 'number' || !Number.isFinite(val)) return '--';
@@ -63,7 +71,7 @@ function Metric({ label, value, tone }) {
  *   - Wheel encoder (optional)
  *   - Pi & camera health + Rover modes & autonomy toggle
  */
-export default function HardwareTelemetryPanel({ sensors }) {
+export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
   const [autoPending, setAutoPending] = useState(false);
 
   const remoteModeLabel =
@@ -71,10 +79,16 @@ export default function HardwareTelemetryPanel({ sensors }) {
       ? `${sensors.remoteMode} · ${REMOTE_MODE_LABELS[sensors.remoteMode] ?? 'UNKNOWN'}`
       : '--';
 
-  async function handleAutonomy(mode) {
+  const autoModeLabel =
+    sensors?.loraAutoMode !== null && sensors?.loraAutoMode !== undefined
+      ? LORA_AUTO_LABELS[sensors.loraAutoMode] ?? `${sensors.loraAutoMode}`
+      : sensors?.autoMode ?? '--';
+
+  async function handleLoraMode(modeCode) {
+    if (!canControl) return;
     setAutoPending(true);
     try {
-      await sendAutonomyCommand(mode);
+      await sendLoraModeCommand(modeCode);
     } catch {
       // UI reflects actual Pi state via /ws
     } finally {
@@ -88,27 +102,27 @@ export default function HardwareTelemetryPanel({ sensors }) {
       alert={sensors?.tiltAlert === true}
       meta={
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-[10px] text-[var(--muted)]">Autonomy:</span>
+          <span className="font-mono text-[10px] uppercase text-[var(--muted)]">LoRa Automation:</span>
           <div
             role="group"
-            aria-label="Autonomy mode"
+            aria-label="LoRa automation mode"
             className="inline-flex rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-0.5"
           >
-            {AUTONOMY_MODES.map((m) => {
-              const active = sensors?.autoMode === m;
+            {LORA_AUTO_MODES.map((m) => {
+              const active = sensors?.loraAutoMode === m.code;
               return (
                 <button
-                  key={m}
+                  key={m.code}
                   type="button"
-                  disabled={autoPending}
-                  onClick={() => handleAutonomy(m)}
-                  className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                  disabled={autoPending || !canControl}
+                  onClick={() => handleLoraMode(m.code)}
+                  className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] ${
                     active
                       ? 'border border-[var(--accent)]/50 bg-[var(--panel-2)] text-[var(--accent)]'
                       : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
                   } disabled:opacity-50`}
                 >
-                  {m}
+                  {m.label}
                 </button>
               );
             })}
@@ -153,6 +167,8 @@ export default function HardwareTelemetryPanel({ sensors }) {
         <SubCard title="LoRa · Ra-01H (433 MHz)" ok={sensors?.loraOk}>
           <Metric label="RSSI" value={fmtNum(sensors?.loraRssi, 0, ' dBm')} />
           <Metric label="Last RX" value={sensors?.loraLastRx != null ? String(sensors.loraLastRx) : '--'} />
+          <Metric label="Auto Mode" value={sensors?.autoMode ? `${autoModeLabel} (${sensors.autoMode})` : autoModeLabel} tone={sensors?.loraAutoMode && sensors.loraAutoMode !== 0 ? 'var(--accent)' : undefined} />
+          <Metric label="Auto State" value={sensors?.autoState ?? '--'} />
         </SubCard>
 
         {/* Pi & Camera Health */}

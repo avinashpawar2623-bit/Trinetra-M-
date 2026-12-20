@@ -30,6 +30,7 @@ export {
   sendAutonomyCommand,
   sendCameraModeCommand,
   sendDriveCommand,
+  sendLoraModeCommand,
   sendModeCommand,
 } from '../lib/controlClient';
 
