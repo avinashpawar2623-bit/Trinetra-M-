@@ -224,6 +224,65 @@ export async function sendAutonomyCommand(mode) {
   return sendLoraModeCommand(mode);
 }
 
+export async function acknowledgeAlert(alertId) {
+  const id = encodeURIComponent(String(alertId ?? '').trim());
+  if (!id) return { ok: false, status: 400 };
+  const res = await fetch(`${getPiBaseUrl()}/alerts/${id}/ack`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+export async function sendConfirmResponse(action, answer) {
+  const normalized = answer === 'YES' ? 'YES' : 'NO';
+  const res = await fetch(`${getPiBaseUrl()}/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action, answer: normalized }),
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+export async function releaseEstopCommand() {
+  const res = await fetch(`${getPiBaseUrl()}/estop/release`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+export async function setPatrolState(start) {
+  const endpoint = start ? '/patrol/start' : '/patrol/stop';
+  const res = await fetch(`${getPiBaseUrl()}${endpoint}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+export function getPatrolLogCsvUrl() {
+  return `${getPiBaseUrl()}/patrol/log.csv`;
+}
+
+export async function saveAlertSnapshotCommand() {
+  const res = await fetch(`${getPiBaseUrl()}/snapshot/alert`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+export async function fetchPiHealth() {
+  const res = await fetch(`${getPiBaseUrl()}/health`, {
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+      ? AbortSignal.timeout(4000)
+      : undefined,
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
 export async function revokeServerSession() {
   const user = auth?.currentUser;
   if (!user) return;

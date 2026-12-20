@@ -5,43 +5,76 @@ import StatusTag from '../ui/StatusTag';
 import Sparkline from '../ui/Sparkline';
 
 const MQ_CHANNELS = [
-  { key: 'mq2', pctKey: 'mq2Pct', vKey: 'mq2V', label: 'Gas (MQ-2)', target: 'LPG · Smoke' },
-  { key: 'mq5', pctKey: 'mq5Pct', vKey: null, label: 'Gas (MQ-5)', target: 'Natural Gas · LPG' },
-  { key: 'mq6', pctKey: 'mq6Pct', vKey: 'mq6V', label: 'Gas (MQ-6)', target: 'LPG · Propane' },
-  { key: 'mq7', pctKey: 'mq7Pct', vKey: 'mq7V', label: 'Gas (MQ-7)', target: 'Carbon Monoxide' },
-  { key: 'mq9', pctKey: 'mq9Pct', vKey: null, label: 'Gas (MQ-9)', target: 'CO · Combustible' },
-  { key: 'mq135', pctKey: 'mq135Pct', vKey: 'mq135V', label: 'Gas (MQ-135)', target: 'Air Quality · NH3' },
+  { key: 'mq2', pctKey: 'mq2Pct', vKey: 'mq2V', label: 'Gas (MQ-2)', target: 'LPG · Smoke', warnOnly: false },
+  { key: 'mq5', pctKey: 'mq5Pct', vKey: null, label: 'Gas (MQ-5)', target: 'Natural Gas · LPG', warnOnly: false },
+  { key: 'mq6', pctKey: 'mq6Pct', vKey: 'mq6V', label: 'Gas (MQ-6)', target: 'LPG · Propane', warnOnly: false },
+  { key: 'mq7', pctKey: 'mq7Pct', vKey: 'mq7V', label: 'Gas (MQ-7)', target: 'Carbon Monoxide', warnOnly: true },
+  { key: 'mq9', pctKey: 'mq9Pct', vKey: null, label: 'Gas (MQ-9)', target: 'CO · Combustible', warnOnly: true },
+  { key: 'mq135', pctKey: 'mq135Pct', vKey: 'mq135V', label: 'Gas (MQ-135)', target: 'Air Quality · VOC', warnOnly: false },
 ];
 
-function GasChannelRow({ label, target, active, pct, voltage }) {
+function readSensorLevel(gasLevels, key) {
+  if (!gasLevels) return null;
+  const src = gasLevels.sensors || gasLevels;
+  const entry = src?.[key];
+  return entry && typeof entry === 'object' ? entry : null;
+}
+
+function GasChannelRow({ label, target, active, pct, voltage, warnOnly, levelInfo }) {
   const hasPct = typeof pct === 'number' && Number.isFinite(pct);
   const hasVoltage = typeof voltage === 'number' && Number.isFinite(voltage);
   const level = gasLevel(pct, active);
   const tone = TONES[level] || TONES.unknown;
+
+  const rawStatus = levelInfo?.status ? String(levelInfo.status).toUpperCase() : null;
   const statusType =
     active === true
-      ? 'alarm'
-      : level === 'warning'
-        ? 'warn'
-        : active === false || hasPct || hasVoltage
-          ? 'nominal'
-          : 'unknown';
+      ? (warnOnly ? 'warn' : 'alarm')
+      : rawStatus && (rawStatus.includes('ALARM') || rawStatus.includes('HIGH') || rawStatus.includes('CRIT'))
+        ? (warnOnly ? 'warn' : 'alarm')
+        : rawStatus && (rawStatus.includes('WARN') || rawStatus.includes('ELEV'))
+          ? 'warn'
+          : level === 'warning'
+            ? 'warn'
+            : active === false || hasPct || hasVoltage || rawStatus
+              ? 'nominal'
+              : 'unknown';
+
   const statusText =
-    active === true ? 'ALARM' : active === false ? 'CLEAR' : hasPct ? tone.label : hasVoltage ? 'ADC' : 'NO DATA';
+    active === true
+      ? (warnOnly ? 'WARN' : 'ALARM')
+      : rawStatus || (active === false ? 'CLEAR' : hasPct ? tone.label : hasVoltage ? 'ADC' : 'NO DATA');
   const barPct = hasPct ? Math.max(0, Math.min(100, pct)) : active === true ? 100 : 0;
 
   return (
     <div
       className={`space-y-1.5 rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] px-2.5 py-2 ${
-        active === true ? 'border-l-2 border-l-[var(--danger)]' : ''
+        active === true
+          ? (warnOnly ? 'border-l-2 border-l-[var(--warn)]' : 'border-l-2 border-l-[var(--danger)]')
+          : ''
       }`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <span className="block truncate text-xs font-medium text-[var(--text)]">{label}</span>
-          <span className="block truncate font-mono text-[10px] text-[var(--muted)]">{target}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-xs font-medium text-[var(--text)]">{label}</span>
+            {warnOnly && (
+              <span className="shrink-0 rounded-[2px] border border-[var(--warn)]/50 bg-[var(--bg)] px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-[var(--warn)]">
+                WARN-only
+              </span>
+            )}
+          </div>
+          <span className="block truncate font-mono text-[10px] text-[var(--muted)]">
+            {target}
+            {levelInfo?.hint ? ` · ${levelInfo.hint}` : ''}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {typeof levelInfo?.index === 'number' && (
+            <span className="font-mono text-[10px] tabular-nums text-[var(--muted)]">
+              idx {levelInfo.index.toFixed(1)}
+            </span>
+          )}
           {hasVoltage && (
             <span className="font-mono text-[11px] tabular-nums text-[var(--accent)]">
               {voltage.toFixed(2)}V
@@ -80,7 +113,7 @@ function GasChannelRow({ label, target, active, pct, voltage }) {
           className="h-full"
           style={{
             width: `${barPct}%`,
-            backgroundColor: hasPct || active === true ? tone.color : 'transparent',
+            backgroundColor: hasPct || active === true ? (warnOnly && active === true ? 'var(--warn)' : tone.color) : 'transparent',
           }}
         />
       </div>
@@ -90,31 +123,51 @@ function GasChannelRow({ label, target, active, pct, voltage }) {
 
 /**
  * Dedicated MQ Gas Sensor Array card (MQ-2, MQ-5, MQ-6, MQ-7, MQ-9, MQ-135)
- * showing live percentage readouts, threshold bars, and alarm status.
+ * with gas_levels overall + per-sensor status/index/hint, verbatim note,
+ * dashboard-only badge, and WARN-only tagging on MQ-7 & MQ-9.
+ * Never claims "safe air".
  */
 export default function GasArrayPanel({ sensors, gasHistory = [] }) {
+  const gasLevels = sensors?.gasLevels;
+  const overall = gasLevels?.overall || null;
+  const verbatimNote = typeof gasLevels?.note === 'string' && gasLevels.note.trim()
+    ? gasLevels.note
+    : null;
+
   const anyAlarm =
-    sensors?.gasAlert === true || MQ_CHANNELS.some((c) => sensors?.[c.key] === true);
-  const anyWarn = MQ_CHANNELS.some(
-    (c) => gasLevel(sensors?.[c.pctKey] ?? null, sensors?.[c.key]) === 'warning',
-  );
+    sensors?.gasAlert === true || MQ_CHANNELS.some((c) => !c.warnOnly && sensors?.[c.key] === true);
+  const anyWarn =
+    MQ_CHANNELS.some((c) => c.warnOnly && sensors?.[c.key] === true) ||
+    MQ_CHANNELS.some((c) => gasLevel(sensors?.[c.pctKey] ?? null, sensors?.[c.key]) === 'warning');
   const anyData = MQ_CHANNELS.some(
     (c) =>
       (sensors?.[c.key] !== null && sensors?.[c.key] !== undefined) ||
       typeof sensors?.[c.pctKey] === 'number' ||
-      (c.vKey && typeof sensors?.[c.vKey] === 'number'),
+      (c.vKey && typeof sensors?.[c.vKey] === 'number') ||
+      Boolean(readSensorLevel(gasLevels, c.key)),
   );
   const adsOk = sensors?.ads1115Ok;
 
   const headerStatus = anyAlarm ? 'alarm' : anyWarn ? 'warn' : anyData ? 'nominal' : 'unknown';
-  const headerLabel = anyAlarm ? 'GAS ALERT' : anyWarn ? 'ELEVATED' : anyData ? 'NOMINAL' : 'NO DATA';
+  const headerLabel = overall
+    ? String(overall).toUpperCase()
+    : anyAlarm
+      ? 'GAS ALERT'
+      : anyWarn
+        ? 'ELEVATED'
+        : anyData
+          ? 'MONITORING'
+          : 'NO DATA';
 
   return (
     <Panel
       title="MQ Gas Sensor Array"
       alert={anyAlarm}
       meta={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-[2px] border border-[var(--accent)]/40 bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[var(--accent)]">
+            Dashboard only — no buzzer
+          </span>
           <span
             className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
               adsOk === true
@@ -150,6 +203,12 @@ export default function GasArrayPanel({ sensors, gasHistory = [] }) {
           </div>
         )}
 
+        {verbatimNote && (
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[10px] text-[var(--muted)]">
+            {verbatimNote}
+          </div>
+        )}
+
         <div className="grid gap-1.5 sm:grid-cols-2">
           {MQ_CHANNELS.map((ch) => (
             <GasChannelRow
@@ -159,6 +218,8 @@ export default function GasArrayPanel({ sensors, gasHistory = [] }) {
               active={sensors?.[ch.key]}
               pct={sensors?.[ch.pctKey] ?? null}
               voltage={ch.vKey ? (sensors?.[ch.vKey] ?? null) : null}
+              warnOnly={ch.warnOnly}
+              levelInfo={readSensorLevel(gasLevels, ch.key)}
             />
           ))}
         </div>

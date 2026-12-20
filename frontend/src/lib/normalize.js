@@ -263,12 +263,36 @@ export function normalizePiSensors(raw) {
     yoloPaused: optionalBool(raw, ['yolo_paused']),
     espConnected: optionalBool(raw, ['esp_connected']),
 
-    // Rover modes (strictly separated: remoteMode 0..2, loraAutoMode 0/4/5)
+    // Rover modes (strict separation: remote_mode 0/1/2 vs lora_auto_mode 0/4/5)
     remoteMode: toNumber(raw.remote_mode),
     autoMode: normalizeAutoMode(raw.auto_mode ?? raw.lora_auto_mode),
     loraAutoMode:
       toNumber(raw.lora_auto_mode) ?? autoModeToLoraCode(normalizeAutoMode(raw.auto_mode)),
     autoState: typeof raw.auto_state === 'string' ? raw.auto_state : null,
+    mode: typeof raw.mode === 'string' ? raw.mode : (toNumber(raw.mode) ?? null),
+    modeReason: typeof raw.mode_reason === 'string' ? raw.mode_reason : null,
+    hazardStep: raw.hazard_step ?? null,
+    estopActive: optionalBool(raw, ['estop', 'estop_active']),
+    patrolActive: optionalBool(raw, ['patrol_active', 'patrol_running']),
+
+    // Phase 1-5 rich telemetry
+    alerts: Array.isArray(raw.alerts) ? raw.alerts : [],
+    gasLevels: raw.gas_levels && typeof raw.gas_levels === 'object' ? raw.gas_levels : null,
+    fireScore: toNumber(raw.fire_score),
+    fireLevel: typeof raw.fire_level === 'string' ? raw.fire_level : null,
+    socPct: toNumber(raw.soc_pct),
+    remainingMin: toNumber(raw.remaining_min),
+    distFrontFused: raw.dist_front_fused && typeof raw.dist_front_fused === 'object'
+      ? raw.dist_front_fused
+      : null,
+    distRearFused: raw.dist_rear_fused && typeof raw.dist_rear_fused === 'object'
+      ? raw.dist_rear_fused
+      : null,
+    motion: raw.motion && typeof raw.motion === 'object' ? raw.motion : null,
+    vision: raw.vision && typeof raw.vision === 'object' ? raw.vision : null,
+    pendingConfirm: raw.pending_confirm && typeof raw.pending_confirm === 'object'
+      ? raw.pending_confirm
+      : null,
 
     deviceTimestamp: toNumber(raw.timestamp ?? raw.ts),
   };

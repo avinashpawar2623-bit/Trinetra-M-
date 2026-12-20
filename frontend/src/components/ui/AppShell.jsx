@@ -15,6 +15,7 @@ import { startRoverConfigListener } from '../../lib/piConnection';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import AlarmBanner from './AlarmBanner';
+import PendingConfirmModal from './PendingConfirmModal';
 import FooterBar from './FooterBar';
 import ConnectionBanner from '../layout/ConnectionBanner';
 import SettingsPanel from '../SettingsPanel';
@@ -124,6 +125,7 @@ export default function AppShell({ user, role, sessionError, children }) {
         }`}
       >
         <AlarmBanner sensors={sensors.data} />
+        <PendingConfirmModal pendingConfirm={sensors.data?.pendingConfirm} />
         {(linkInfo.transition || syncNotice) && (
           <div
             role="status"
