@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import DriveControl from './DriveControl';
 import ArmControl from './ArmControl';
-import { usePiApi, sendAutonomyCommand } from '../../hooks/usePiApi';
+import { usePiApi, sendLoraModeCommand } from '../../hooks/usePiApi';
 import { useControlStats } from '../../hooks/useControlStats';
 import { engageDashboard, releaseToRemote, startModeKeepalive, subscribeDashboardMode } from '../../lib/dashboardMode';
 
@@ -16,9 +16,9 @@ const ARM_SPEED_MAX = 10;
 const ARM_SPEED_DEFAULT = 5;
 
 const LORA_AUTO_OPTIONS = [
-  { id: 'off', label: 'Off' },
-  { id: 'assist', label: 'Mode 4: Semi-Auto' },
-  { id: 'auto', label: 'Mode 5: Full Auto' },
+  { code: 0, label: 'Off' },
+  { code: 4, label: 'Mode 4: Semi-Auto' },
+  { code: 5, label: 'Mode 5: Full Auto' },
 ];
 
 export default function RoverControlPanel({ disabled = false }) {
@@ -37,11 +37,11 @@ export default function RoverControlPanel({ disabled = false }) {
         ? 'LoRa OFF'
         : 'LoRa --';
 
-  async function handleLoraAuto(mode) {
+  async function handleLoraMode(modeCode) {
     if (disabled || autoPending) return;
     setAutoPending(true);
     try {
-      await sendAutonomyCommand(mode);
+      await sendLoraModeCommand(modeCode);
     } catch {
       // Actual state arrives via /ws
     } finally {
@@ -110,18 +110,19 @@ export default function RoverControlPanel({ disabled = false }) {
           <span className="uppercase tracking-[0.06em] text-[var(--muted)]">LoRa Automation</span>
           <span className={s?.loraOk === true ? 'text-[var(--ok)]' : s?.loraOk === false ? 'text-[var(--warn)]' : 'text-[var(--muted)]'}>
             {loraStatusText}
-            {s?.autoState ? ` · ${s.autoState}` : ''}
+            {s?.autoMode ? ` · ${s.autoMode}` : ''}
+            {s?.autoState ? ` (${s.autoState})` : ''}
           </span>
         </div>
         <div role="group" aria-label="LoRa automation mode" className="grid grid-cols-3 gap-1">
           {LORA_AUTO_OPTIONS.map((opt) => {
-            const active = s?.autoMode === opt.id;
+            const active = s?.loraAutoMode === opt.code;
             return (
               <button
-                key={opt.id}
+                key={opt.code}
                 type="button"
                 disabled={disabled || autoPending}
-                onClick={() => handleLoraAuto(opt.id)}
+                onClick={() => handleLoraMode(opt.code)}
                 className={`rounded-[2px] border px-1.5 py-1 font-mono text-[10px] ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'

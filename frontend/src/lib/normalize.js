@@ -266,7 +266,8 @@ export function normalizePiSensors(raw) {
     // Rover modes (strictly separated: remoteMode 0..2, loraAutoMode 0/4/5)
     remoteMode: toNumber(raw.remote_mode),
     autoMode: normalizeAutoMode(raw.auto_mode ?? raw.lora_auto_mode),
-    loraAutoMode: autoModeToLoraCode(normalizeAutoMode(raw.auto_mode ?? raw.lora_auto_mode)),
+    loraAutoMode:
+      toNumber(raw.lora_auto_mode) ?? autoModeToLoraCode(normalizeAutoMode(raw.auto_mode)),
     autoState: typeof raw.auto_state === 'string' ? raw.auto_state : null,
 
     deviceTimestamp: toNumber(raw.timestamp ?? raw.ts),
