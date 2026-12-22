@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Panel from '../ui/Panel';
 import StatusTag from '../ui/StatusTag';
+import { AUTONOMY_ENABLED } from '../../config/constants';
 import { sendLoraModeCommand } from '../../lib/controlClient';
 
 const REMOTE_MODE_LABELS = {
@@ -87,7 +88,7 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
       : sensors?.autoMode ?? '--';
 
   async function handleLoraMode(modeCode) {
-    if (!canControl) return;
+    if (!AUTONOMY_ENABLED || !canControl) return;
     setAutoPending(true);
     try {
       await sendLoraModeCommand(modeCode);
@@ -104,10 +105,13 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
       alert={sensors?.tiltAlert === true}
       meta={
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-[10px] uppercase text-[var(--muted)]">LoRa Automation:</span>
+          <span className="font-mono text-[10px] uppercase text-[var(--muted)]">
+            LoRa Automation{!AUTONOMY_ENABLED ? ' (Disabled)' : ''}:
+          </span>
           <div
             role="group"
             aria-label="LoRa automation mode"
+            title={!AUTONOMY_ENABLED ? 'Autonomous mode is disabled (set VITE_ENABLE_AUTONOMY=true to enable)' : undefined}
             className="inline-flex rounded-[2px] border border-[var(--line)] bg-[var(--bg)] p-0.5"
           >
             {LORA_AUTO_MODES.map((m) => {
@@ -116,13 +120,13 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
                 <button
                   key={m.code}
                   type="button"
-                  disabled={autoPending || !canControl}
+                  disabled={!AUTONOMY_ENABLED || autoPending || !canControl}
                   onClick={() => handleLoraMode(m.code)}
                   className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] ${
                     active
                       ? 'border border-[var(--accent)]/50 bg-[var(--panel-2)] text-[var(--accent)]'
                       : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
-                  } disabled:opacity-50`}
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   {m.label}
                 </button>

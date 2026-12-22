@@ -6,6 +6,7 @@ import DriveControl from './DriveControl';
 import ArmControl from './ArmControl';
 import { usePiApi, sendLoraModeCommand } from '../../hooks/usePiApi';
 import { useControlStats } from '../../hooks/useControlStats';
+import { AUTONOMY_ENABLED } from '../../config/constants';
 import { engageDashboard, releaseToRemote, startModeKeepalive, subscribeDashboardMode } from '../../lib/dashboardMode';
 
 const DRIVE_SPEED_MIN = 10;
@@ -38,7 +39,7 @@ export default function RoverControlPanel({ disabled = false }) {
         : 'LoRa --';
 
   async function handleLoraMode(modeCode) {
-    if (disabled || autoPending) return;
+    if (!AUTONOMY_ENABLED || disabled || autoPending) return;
     setAutoPending(true);
     try {
       await sendLoraModeCommand(modeCode);
@@ -105,9 +106,14 @@ export default function RoverControlPanel({ disabled = false }) {
         <span className="speed-value">{armSpeed}/{ARM_SPEED_MAX}</span>
       </div>
 
-      <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+      <div
+        className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2"
+        title={!AUTONOMY_ENABLED ? 'Autonomous mode is disabled (set VITE_ENABLE_AUTONOMY=true to enable)' : undefined}
+      >
         <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[10px]">
-          <span className="uppercase tracking-[0.06em] text-[var(--muted)]">LoRa Automation</span>
+          <span className="uppercase tracking-[0.06em] text-[var(--muted)]">
+            LoRa Automation{!AUTONOMY_ENABLED ? ' · Disabled' : ''}
+          </span>
           <span className={s?.loraOk === true ? 'text-[var(--ok)]' : s?.loraOk === false ? 'text-[var(--warn)]' : 'text-[var(--muted)]'}>
             {loraStatusText}
             {s?.autoMode ? ` · ${s.autoMode}` : ''}
@@ -121,13 +127,13 @@ export default function RoverControlPanel({ disabled = false }) {
               <button
                 key={opt.code}
                 type="button"
-                disabled={disabled || autoPending}
+                disabled={!AUTONOMY_ENABLED || disabled || autoPending}
                 onClick={() => handleLoraMode(opt.code)}
                 className={`rounded-[2px] border px-1.5 py-1 font-mono text-[10px] ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
                     : 'border-[var(--line)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
-                } disabled:opacity-50`}
+                } disabled:cursor-not-allowed disabled:opacity-50`}
               >
                 {opt.label}
               </button>

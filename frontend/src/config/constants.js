@@ -16,6 +16,12 @@ export { resolveApiUrl };
 export const APP_VERSION = import.meta.env.VITE_APP_VERSION || '2.1.0';
 export const ROVER_ID_DEFAULT = import.meta.env.VITE_ROVER_ID || 'TRINETRA-M1';
 export const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_DATA === 'true';
+/**
+ * Toggle LoRa / autonomous driving controls in the dashboard UI.
+ * Keep false while operating strictly in manual mode; set VITE_ENABLE_AUTONOMY=true
+ * (or change default to true) to re-enable Mode 4 / Mode 5 controls.
+ */
+export const AUTONOMY_ENABLED = import.meta.env.VITE_ENABLE_AUTONOMY === 'true';
 
 const API_BASE = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL || '');
 export const API_BASE_URL = API_BASE;
