@@ -8,12 +8,26 @@ const MQ_CHANNELS = [
   { key: 'mq2', pctKey: 'mq2Pct', vKey: 'mq2V', label: 'Gas (MQ-2)', target: 'LPG · Smoke' },
   { key: 'mq5', pctKey: 'mq5Pct', vKey: null, label: 'Gas (MQ-5)', target: 'Natural Gas · LPG' },
   { key: 'mq6', pctKey: 'mq6Pct', vKey: 'mq6V', label: 'Gas (MQ-6)', target: 'LPG · Propane' },
-  { key: 'mq7', pctKey: 'mq7Pct', vKey: 'mq7V', label: 'Gas (MQ-7)', target: 'Carbon Monoxide' },
-  { key: 'mq9', pctKey: 'mq9Pct', vKey: null, label: 'Gas (MQ-9)', target: 'CO · Combustible' },
+  {
+    key: 'mq7',
+    pctKey: 'mq7Pct',
+    vKey: 'mq7V',
+    label: 'Gas (MQ-7)',
+    target: 'Carbon Monoxide',
+    hideWarningOnlyBadge: true,
+  },
+  {
+    key: 'mq9',
+    pctKey: 'mq9Pct',
+    vKey: null,
+    label: 'Gas (MQ-9)',
+    target: 'CO · Combustible',
+    hideWarningOnlyBadge: true,
+  },
   { key: 'mq135', pctKey: 'mq135Pct', vKey: 'mq135V', label: 'Gas (MQ-135)', target: 'Air Quality · NH3' },
 ];
 
-function GasChannelRow({ label, target, active, pct, voltage }) {
+function GasChannelRow({ label, target, active, pct, voltage, hideWarningOnlyBadge }) {
   const hasPct = typeof pct === 'number' && Number.isFinite(pct);
   const hasVoltage = typeof voltage === 'number' && Number.isFinite(voltage);
   const level = gasLevel(pct, active);
@@ -29,6 +43,8 @@ function GasChannelRow({ label, target, active, pct, voltage }) {
   const statusText =
     active === true ? 'ALARM' : active === false ? 'CLEAR' : hasPct ? tone.label : hasVoltage ? 'ADC' : 'NO DATA';
   const barPct = hasPct ? Math.max(0, Math.min(100, pct)) : active === true ? 100 : 0;
+  const warningOnly = active == null && level === 'warning';
+  const showStatusTag = !(hideWarningOnlyBadge && warningOnly);
 
   return (
     <div
@@ -53,7 +69,7 @@ function GasChannelRow({ label, target, active, pct, voltage }) {
           >
             {hasPct ? `${pct.toFixed(1)}%` : hasVoltage ? '' : '--%'}
           </span>
-          <StatusTag status={statusType} label={statusText} />
+          {showStatusTag && <StatusTag status={statusType} label={statusText} />}
         </div>
       </div>
 
@@ -159,6 +175,7 @@ export default function GasArrayPanel({ sensors, gasHistory = [] }) {
               active={sensors?.[ch.key]}
               pct={sensors?.[ch.pctKey] ?? null}
               voltage={ch.vKey ? (sensors?.[ch.vKey] ?? null) : null}
+              hideWarningOnlyBadge={ch.hideWarningOnlyBadge}
             />
           ))}
         </div>
