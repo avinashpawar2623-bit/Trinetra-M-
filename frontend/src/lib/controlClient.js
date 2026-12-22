@@ -16,7 +16,7 @@
  * commandGate is kept for drive commands so the interval loop never builds
  * a queue — it coalesces while one is in-flight, same as before.
  */
-import { API_BASE_URL, resolveApiUrl } from '../config/constants';
+import { API_BASE_URL, AUTONOMY_ENABLED, resolveApiUrl } from '../config/constants';
 import { getPiBaseUrl } from './piConnection';
 import { auth } from './firebase';
 import { canControlRover } from './rbac';
@@ -210,6 +210,9 @@ const LORA_MODE_MAP = {
 };
 
 export async function sendLoraModeCommand(mode) {
+  if (!AUTONOMY_ENABLED) {
+    return { ok: false, status: 403, error: 'Autonomy controls are disabled' };
+  }
   const key = typeof mode === 'string' ? mode.trim().toLowerCase() : mode;
   const next = LORA_MODE_MAP[key] ?? 0;
   const res = await fetch(`${getPiBaseUrl()}/lora_mode`, {
