@@ -1,5 +1,10 @@
 import express, { Router } from 'express';
 import { getLocalDb, getMongoStatus } from '../localMongo.js';
+import {
+  estimateImageBytes,
+  isCompleteImagePayload,
+  runImageCleanup,
+} from '../imageCleanup.js';
 
 const router = Router();
 
@@ -128,21 +133,46 @@ router.post('/images', express.json({ limit: '5mb' }), async (req, res) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return res.status(400).json({ error: 'Body must be a JSON object' });
   }
-  const doc = {
-    ...body,
-    timestamp: typeof body.timestamp === 'number' ? body.timestamp : Date.now(),
-    savedAt: new Date(),
-  };
-  if (body.id) {
-    await db.collection('images').updateOne(
-      { externalId: String(body.id) },
-      { $set: { ...doc, externalId: String(body.id) } },
-      { upsert: true },
-    );
-    return res.status(201).json({ ok: true, id: String(body.id) });
+  if (!isCompleteImagePayload(body)) {
+    return res.status(400).json({ error: 'Incomplete or empty image payload' });
   }
-  const result = await db.collection('images').insertOne(doc);
-  return res.status(201).json({ ok: true, id: String(result.insertedId) });
+  const ts = typeof body.timestamp === 'number' ? body.timestamp : Date.now();
+  const now = new Date();
+  const baseDoc = {
+    ...body,
+    timestamp: ts,
+    createdAt: new Date(ts),
+    savedAt: now,
+  };
+  const doc = {
+    ...baseDoc,
+    sizeBytes: estimateImageBytes(baseDoc),
+  };
+
+  let savedId;
+  let responseId;
+  if (body.id) {
+    const extId = String(body.id);
+    const updated = await db.collection('images').findOneAndUpdate(
+      { externalId: extId },
+      { $set: { ...doc, externalId: extId } },
+      { upsert: true, returnDocument: 'after', projection: { _id: 1 } },
+    );
+    savedId = updated?._id ?? null;
+    responseId = extId;
+  } else {
+    const result = await db.collection('images').insertOne(doc);
+    savedId = result.insertedId;
+    responseId = String(result.insertedId);
+  }
+
+  try {
+    await runImageCleanup(db, savedId);
+  } catch {
+    // Cleanup failure must never fail the image upload
+  }
+
+  return res.status(201).json({ ok: true, id: responseId });
 });
 
 router.get('/images', async (req, res) => {
