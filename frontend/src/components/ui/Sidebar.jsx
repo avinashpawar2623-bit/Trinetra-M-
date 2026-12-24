@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Compass,
   Gamepad2,
+  Gauge,
   Image as ImageIcon,
   Radio,
   ScrollText,
@@ -15,7 +16,8 @@ const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', short: 'Dash', hint: 'G D', icon: Activity },
   { to: '/images', label: 'Images', short: 'Images', hint: 'G I', icon: ImageIcon },
   { to: '/map', label: 'Localisation', short: 'Map', hint: 'G M', icon: Compass },
-  { to: '/lora', label: 'LoRa Base', short: 'LoRa', hint: 'G L', icon: Radio },
+  { to: '/encoder', label: 'Encoder', short: 'Enc', hint: 'SOON', icon: Gauge },
+  { to: '/lora', label: 'LoRa Link', short: 'LoRa', hint: 'SOON', icon: Radio },
   { to: '/events', label: 'Event log', short: 'Events', hint: 'G E', icon: ScrollText },
 ];
 

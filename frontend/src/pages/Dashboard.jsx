@@ -18,6 +18,7 @@ import DistancePanel from '../components/sensors/DistancePanel';
 import ClimatePanel from '../components/sensors/ClimatePanel';
 import WaterPumpCard from '../components/sensors/WaterPumpCard';
 import HardwareTelemetryPanel from '../components/sensors/HardwareTelemetryPanel';
+import PhaseOperationsPanel from '../components/sensors/PhaseOperationsPanel';
 import EventLog from '../components/events/EventLog';
 import SystemHealth from '../components/layout/SystemHealth';
 import SensorDebugPanel from '../components/layout/SensorDebugPanel';
@@ -80,6 +81,7 @@ export default function Dashboard({ role }) {
               stats={stats}
             />
           )}
+          <PhaseOperationsPanel sensors={sensors.data} />
           <WaterPumpCard sensors={sensors.data} link={link} now={now} />
           <HardwareTelemetryPanel sensors={sensors.data} canControl={showController} />
         </div>

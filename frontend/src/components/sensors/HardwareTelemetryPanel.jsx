@@ -28,7 +28,7 @@ function fmtNum(val, digits = 1, unit = '') {
   return `${val.toFixed(digits)}${unit}`;
 }
 
-function SubCard({ title, ok, okLabel = 'OK', offLabel = 'OFF', alert = false, children }) {
+function SubCard({ title, ok, okLabel = 'OK', offLabel = 'OFF', alert = false, badge = null, children }) {
   const status = alert ? 'alarm' : ok === true ? 'nominal' : ok === false ? 'warn' : 'unknown';
   const label = alert ? 'ALERT' : ok === true ? okLabel : ok === false ? offLabel : '--';
   return (
@@ -38,10 +38,13 @@ function SubCard({ title, ok, okLabel = 'OK', offLabel = 'OFF', alert = false, c
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+        <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
           {title}
         </span>
-        <StatusTag status={status} label={label} />
+        <div className="flex shrink-0 items-center gap-1">
+          {badge}
+          <StatusTag status={status} label={label} />
+        </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-[11px] tabular-nums">
         {children}
@@ -66,19 +69,18 @@ function Metric({ label, value, tone }) {
 
 /**
  * Hardware telemetry matrix matching pi_api.py exact fields:
- *   - Power (INA219 0x40)
+ *   - Power (INA219 0x40) + soc_pct / remaining_min with LIMITED badge
  *   - IMU (MPU6050 0x68) & tilt_alert
  *   - GPS
- *   - LoRa Ra-01H (433 MHz offline fail-safe)
- *   - Wheel encoder (optional)
- *   - Pi & camera health + Rover modes & autonomy toggle
+ *   - LoRa Ra-01H (optional base-station link) + LoRa Automation selector
+ *   - Pi & camera health + strict remote_mode (0/1/2)
  */
 export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
   const [autoPending, setAutoPending] = useState(false);
 
   const remoteModeLabel =
     sensors?.remoteMode !== null && sensors?.remoteMode !== undefined
-      ? `${sensors.remoteMode} · ${REMOTE_MODE_LABELS[sensors.remoteMode] ?? 'UNKNOWN'}`
+      ? `${sensors.remoteMode} = ${REMOTE_MODE_LABELS[sensors.remoteMode] ?? 'Unknown'}`
       : '--';
 
   const autoModeLabel =
@@ -136,12 +138,29 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
       }
     >
       <div className="grid gap-2 sm:grid-cols-2">
-        {/* INA219 Power */}
-        <SubCard title="Power · INA219 (0x40)" ok={sensors?.ina219Ok}>
+        {/* INA219 Power — logic/buck rail only */}
+        <SubCard
+          title="Power · INA219 (0x40)"
+          ok={sensors?.ina219Ok}
+          badge={
+            <span
+              title="INA219 measures logic/buck rail only, not BTS7960 motors"
+              className="rounded-[2px] border border-[var(--warn)]/60 bg-[var(--bg)] px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-[var(--warn)]"
+            >
+              LIMITED
+            </span>
+          }
+        >
           <Metric label="Bus V" value={fmtNum(sensors?.busV, 2, ' V')} />
           <Metric label="Current" value={fmtNum(sensors?.currentA, 2, ' A')} />
           <Metric label="Power" value={fmtNum(sensors?.powerW, 2, ' W')} />
-          <Metric label="ESP32 Link" value={sensors?.espConnected === true ? 'ONLINE' : sensors?.espConnected === false ? 'OFFLINE' : '--'} tone={sensors?.espConnected === true ? 'var(--ok)' : sensors?.espConnected === false ? 'var(--warn)' : undefined} />
+          <Metric
+            label="SoC / Rem"
+            value={`${fmtNum(sensors?.socPct, 0, '%')} · ${fmtNum(sensors?.remainingMin, 0, 'm')}`}
+          />
+          <p className="col-span-2 mt-0.5 text-[9px] text-[var(--warn)]">
+            Logic/buck rail only — does not include BTS7960 motor current.
+          </p>
         </SubCard>
 
         {/* MPU6050 IMU */}
@@ -178,12 +197,12 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
           )}
         </SubCard>
 
-        {/* LoRa Ra-01H */}
-        <SubCard title="LoRa · Ra-01H (433 MHz)" ok={sensors?.loraOk}>
+        {/* LoRa Ra-01H (optional base-station link) */}
+        <SubCard title="LoRa · Ra-01H" ok={sensors?.loraOk}>
           <Metric label="RSSI" value={fmtNum(sensors?.loraRssi, 0, ' dBm')} />
           <Metric label="Last RX" value={sensors?.loraLastRx != null ? String(sensors.loraLastRx) : '--'} />
           <Metric label="Auto Mode" value={sensors?.autoMode ? `${autoModeLabel} (${sensors.autoMode})` : autoModeLabel} tone={sensors?.loraAutoMode && sensors.loraAutoMode !== 0 ? 'var(--accent)' : undefined} />
-          <Metric label="Auto State" value={sensors?.autoState ?? '--'} />
+          <Metric label="ESP32 Link" value={sensors?.espConnected === true ? 'ONLINE' : sensors?.espConnected === false ? 'OFFLINE' : '--'} tone={sensors?.espConnected === true ? 'var(--ok)' : sensors?.espConnected === false ? 'var(--warn)' : undefined} />
         </SubCard>
 
         {/* Pi & Camera Health */}
@@ -194,8 +213,8 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
           <Metric label="FPS" value={fmtNum(sensors?.fps, 1)} />
         </SubCard>
 
-        {/* Rover Mode & Wheel Encoder */}
-        <SubCard title="Modes & Encoder" ok={sensors?.encoderOk} okLabel="ENC OK" offLabel="ENC OFF">
+        {/* Strict Rover Modes & Encoder stub */}
+        <SubCard title="Modes & Encoder" ok={sensors?.encoderOk} okLabel="ENC OK" offLabel="COMING SOON">
           <Metric label="Remote Mode" value={remoteModeLabel} />
           <Metric label="Auto State" value={sensors?.autoState ?? '--'} />
           <Metric label="Ticks" value={sensors?.encoderTicks != null ? String(sensors.encoderTicks) : '--'} />
@@ -205,4 +224,3 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
     </Panel>
   );
 }
-
