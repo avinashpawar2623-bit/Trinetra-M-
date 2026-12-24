@@ -1,11 +1,15 @@
 /**
  * Base-Station LoRa (NodeMCU ESP8266 USB Serial, 115200 baud) client.
  * Uses the browser Web Serial API (Chrome/Edge over HTTPS or localhost).
+ * Supports synchronized 4-packet priority queue (cycle_id: 1.img, 2.gas, 3.flame, 4.dist)
+ * as well as legacy `sens`, `stats`, `ready`, `event` packets.
  * Never blocks or breaks WIFI mode when no NodeMCU is connected.
  */
+import { saveLocalGas, saveLocalImage } from '../services/localMongo';
 
 const BAUD_RATE = 115200;
 const MAX_EVENTS = 25;
+const MAX_CYCLES = 20;
 
 let port = null;
 let reader = null;
@@ -22,8 +26,10 @@ let state = {
   rssi: null,
   snr: null,
   lastRxAt: null,
+  lastCycleId: null,
+  cycles: {},
   packetCount: 0,
-  packetCounts: { dist: 0, sens: 0, img: 0, stats: 0, ready: 0, event: 0 },
+  packetCounts: { img: 0, gas: 0, flame: 0, dist: 0, sens: 0, stats: 0, ready: 0, event: 0 },
   sensors: null,
   latestImage: null,
   stats: null,
@@ -59,28 +65,189 @@ function mmToCm(mm) {
   return n !== null && n >= 0 ? n / 10 : null;
 }
 
+function recordCyclePacket(cycleId, order, type, data, now) {
+  if (cycleId === null || cycleId === undefined) return state.cycles;
+  const key = String(cycleId);
+  const existing = state.cycles[key] || { cycleId, orders: [], packets: {}, updatedAt: now };
+  const orders = existing.orders.includes(order)
+    ? existing.orders
+    : [...existing.orders, order].sort((a, b) => a - b);
+  const nextCycles = {
+    ...state.cycles,
+    [key]: {
+      ...existing,
+      orders,
+      packets: { ...existing.packets, [type]: data },
+      updatedAt: now,
+    },
+  };
+  const keys = Object.keys(nextCycles);
+  if (keys.length > MAX_CYCLES) {
+    keys
+      .sort((a, b) => (nextCycles[a].updatedAt || 0) - (nextCycles[b].updatedAt || 0))
+      .slice(0, keys.length - MAX_CYCLES)
+      .forEach((k) => { delete nextCycles[k]; });
+  }
+  return nextCycles;
+}
+
 function handleJsonPacket(pkt) {
   if (!pkt || typeof pkt !== 'object' || typeof pkt.type !== 'string') return;
 
   const now = Date.now();
   const rssi = numOrNull(pkt.rssi) ?? state.rssi;
   const snr = numOrNull(pkt.snr) ?? state.snr;
+  const cycleId = pkt.cycle_id ?? null;
   const nextCounts = {
     ...state.packetCounts,
     [pkt.type]: (state.packetCounts[pkt.type] || 0) + 1,
   };
 
-  if (pkt.type === 'dist') {
-    const frontCm = mmToCm(pkt.front_mm);
-    const rearCm = mmToCm(pkt.rear_mm);
+  // 1. Priority 1: img
+  if (pkt.type === 'img' && typeof pkt.jpg_b64 === 'string' && pkt.jpg_b64.length > 0) {
+    const dataUrl = `data:image/jpeg;base64,${pkt.jpg_b64}`;
+    const imgObj = {
+      id: pkt.id ?? (cycleId != null ? `lora-${cycleId}` : `lora-${now}`),
+      cycleId,
+      order: pkt.order ?? 1,
+      bytes: numOrNull(pkt.bytes),
+      rssi,
+      snr,
+      jpg_b64: pkt.jpg_b64,
+      dataUrl,
+      source: 'lora',
+      timestamp: now,
+    };
+    const nextCycles = recordCyclePacket(cycleId, imgObj.order, 'img', imgObj, now);
     setState({
       rssi,
       snr,
       lastRxAt: now,
+      lastCycleId: cycleId ?? state.lastCycleId,
+      cycles: nextCycles,
+      packetCount: state.packetCount + 1,
+      packetCounts: nextCounts,
+      latestImage: imgObj,
+    });
+    saveLocalImage({
+      id: String(imgObj.id),
+      cycle_id: cycleId,
+      source: 'lora',
+      timestamp: now,
+      rssi,
+      snr,
+      jpg_b64: pkt.jpg_b64,
+      width: 320,
+      height: 240,
+    });
+    return;
+  }
+
+  // 2. Priority 2: gas
+  if (pkt.type === 'gas') {
+    const mq2V = numOrNull(pkt.mq2_v);
+    const mq6V = numOrNull(pkt.mq6_v);
+    const mq7V = numOrNull(pkt.mq7_v);
+    const mq135V = numOrNull(pkt.mq135_v);
+    const gasAlert = pkt.gas_alert === undefined ? (state.sensors?.gasAlert ?? null) : Boolean(pkt.gas_alert);
+    const mq2 = pkt.mq2 === undefined ? (state.sensors?.mq2 ?? null) : Boolean(pkt.mq2);
+    const mq6 = pkt.mq6 === undefined ? (state.sensors?.mq6 ?? null) : Boolean(pkt.mq6);
+    const mq5 = pkt.mq5 === undefined ? (state.sensors?.mq5 ?? null) : Boolean(pkt.mq5);
+    const mq9 = pkt.mq9 === undefined ? (state.sensors?.mq9 ?? null) : Boolean(pkt.mq9);
+
+    const nextCycles = recordCyclePacket(cycleId, pkt.order ?? 2, 'gas', pkt, now);
+    setState({
+      rssi,
+      snr,
+      lastRxAt: now,
+      lastCycleId: cycleId ?? state.lastCycleId,
+      cycles: nextCycles,
       packetCount: state.packetCount + 1,
       packetCounts: nextCounts,
       sensors: {
         ...(state.sensors || {}),
+        cycleId,
+        mq2V: mq2V ?? state.sensors?.mq2V ?? null,
+        mq6V: mq6V ?? state.sensors?.mq6V ?? null,
+        mq7V: mq7V ?? state.sensors?.mq7V ?? null,
+        mq135V: mq135V ?? state.sensors?.mq135V ?? null,
+        ads1115Ok: mq2V !== null || mq6V !== null || mq7V !== null || mq135V !== null ? true : (state.sensors?.ads1115Ok ?? null),
+        gasAlert,
+        mq2,
+        mq6,
+        mq5,
+        mq9,
+        loraOk: true,
+        loraRssi: rssi,
+        loraSnr: snr,
+        loraLastRx: new Date(now).toLocaleTimeString(),
+        updatedAt: now,
+      },
+    });
+    saveLocalGas({
+      cycle_id: cycleId,
+      source: 'lora',
+      timestamp: now,
+      rssi,
+      snr,
+      mq2_v: mq2V,
+      mq6_v: mq6V,
+      mq7_v: mq7V,
+      mq135_v: mq135V,
+      gas_alert: gasAlert,
+      mq2,
+      mq6,
+      mq5,
+      mq9,
+    });
+    return;
+  }
+
+  // 3. Priority 3: flame
+  if (pkt.type === 'flame') {
+    const nextCycles = recordCyclePacket(cycleId, pkt.order ?? 3, 'flame', pkt, now);
+    setState({
+      rssi,
+      snr,
+      lastRxAt: now,
+      lastCycleId: cycleId ?? state.lastCycleId,
+      cycles: nextCycles,
+      packetCount: state.packetCount + 1,
+      packetCounts: nextCounts,
+      sensors: {
+        ...(state.sensors || {}),
+        cycleId,
+        flame: pkt.flame === undefined ? (state.sensors?.flame ?? null) : Boolean(pkt.flame),
+        pump: pkt.pump === undefined ? (state.sensors?.pump ?? null) : Boolean(pkt.pump),
+        fireScore: numOrNull(pkt.fire_score) ?? state.sensors?.fireScore ?? null,
+        temperature: numOrNull(pkt.temp_c) ?? state.sensors?.temperature ?? null,
+        humidity: numOrNull(pkt.humidity) ?? state.sensors?.humidity ?? null,
+        loraOk: true,
+        loraRssi: rssi,
+        loraSnr: snr,
+        loraLastRx: new Date(now).toLocaleTimeString(),
+        updatedAt: now,
+      },
+    });
+    return;
+  }
+
+  // 4. Priority 4: dist
+  if (pkt.type === 'dist') {
+    const frontCm = mmToCm(pkt.front_mm);
+    const rearCm = mmToCm(pkt.rear_mm);
+    const nextCycles = recordCyclePacket(cycleId, pkt.order ?? 4, 'dist', pkt, now);
+    setState({
+      rssi,
+      snr,
+      lastRxAt: now,
+      lastCycleId: cycleId ?? state.lastCycleId,
+      cycles: nextCycles,
+      packetCount: state.packetCount + 1,
+      packetCounts: nextCounts,
+      sensors: {
+        ...(state.sensors || {}),
+        cycleId,
         distanceFront: frontCm ?? state.sensors?.distanceFront ?? null,
         distanceRear: rearCm ?? state.sensors?.distanceRear ?? null,
         tofFrontCm: frontCm ?? state.sensors?.tofFrontCm ?? null,
@@ -96,6 +263,7 @@ function handleJsonPacket(pkt) {
     return;
   }
 
+  // Legacy combined `sens` packet (backwards compatibility)
   if (pkt.type === 'sens') {
     const gpsLat = numOrNull(pkt.gps_lat);
     const gpsLon = numOrNull(pkt.gps_lon);
@@ -130,25 +298,6 @@ function handleJsonPacket(pkt) {
         loraSnr: snr,
         loraLastRx: new Date(now).toLocaleTimeString(),
         updatedAt: now,
-      },
-    });
-    return;
-  }
-
-  if (pkt.type === 'img' && typeof pkt.jpg_b64 === 'string' && pkt.jpg_b64.length > 0) {
-    setState({
-      rssi,
-      snr,
-      lastRxAt: now,
-      packetCount: state.packetCount + 1,
-      packetCounts: nextCounts,
-      latestImage: {
-        id: pkt.id ?? null,
-        bytes: numOrNull(pkt.bytes),
-        rssi,
-        snr,
-        dataUrl: `data:image/jpeg;base64,${pkt.jpg_b64}`,
-        timestamp: now,
       },
     });
     return;

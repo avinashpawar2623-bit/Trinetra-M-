@@ -63,8 +63,42 @@ export function saveLocalImage(image) {
   return postJson('images', image);
 }
 
+function normalizeMongoImage(d) {
+  if (!d || typeof d !== 'object') return null;
+  const b64 = d.jpg_b64 || d.thumbB64 || null;
+  const dataUri =
+    typeof b64 === 'string' && b64.trim()
+      ? (b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`)
+      : null;
+  return {
+    ...d,
+    id: d.id || d.externalId || String(d._id || d.timestamp || Date.now()),
+    source: d.source === 'wifi' || d.source === 'pi-sync' ? d.source : 'lora',
+    thumbUrl: d.thumbUrl || dataUri || d.url || null,
+    url: d.url || dataUri || d.thumbUrl || null,
+    width: Number(d.width) || 320,
+    height: Number(d.height) || 240,
+    detections: Array.isArray(d.detections) ? d.detections : [],
+    timestamp: typeof d.timestamp === 'number' ? d.timestamp : Date.now(),
+  };
+}
+
 export async function fetchLocalImages(limit = 50) {
   const data = await getJson(`images?limit=${encodeURIComponent(limit)}`);
+  if (!Array.isArray(data?.items)) return [];
+  return data.items.map(normalizeMongoImage).filter(Boolean);
+}
+
+export function saveLocalGas(gas) {
+  if (!gas) return Promise.resolve(null);
+  return postJson('gas', {
+    ...gas,
+    timestamp: gas.timestamp || Date.now(),
+  });
+}
+
+export async function fetchLocalGas(limit = 100) {
+  const data = await getJson(`gas?limit=${encodeURIComponent(limit)}`);
   return Array.isArray(data?.items) ? data.items : [];
 }
 

@@ -87,6 +87,39 @@ router.get('/events', async (req, res) => {
   });
 });
 
+router.post('/gas', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Body must be a JSON object' });
+  }
+  const doc = {
+    ...body,
+    cycle_id: body.cycle_id ?? null,
+    source: body.source === 'wifi' || body.source === 'lora' ? body.source : 'wifi',
+    timestamp: typeof body.timestamp === 'number' ? body.timestamp : Date.now(),
+    savedAt: new Date(),
+  };
+  const result = await db.collection('gas').insertOne(doc);
+  return res.status(201).json({ ok: true, id: String(result.insertedId) });
+});
+
+router.get('/gas', async (req, res) => {
+  const db = await requireDb(res);
+  if (!db) return undefined;
+  const limit = clampLimit(req.query.limit, 100, 1000);
+  const docs = await db
+    .collection('gas')
+    .find({})
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+  return res.json({
+    items: docs.map((d) => ({ ...d, id: String(d._id) })),
+  });
+});
+
 // Allow up to 5mb JSON for base64 image thumbnails when saving locally
 router.post('/images', express.json({ limit: '5mb' }), async (req, res) => {
   const db = await requireDb(res);

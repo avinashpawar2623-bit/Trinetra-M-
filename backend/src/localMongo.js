@@ -53,6 +53,9 @@ export async function getLocalDb() {
         database.collection('telemetry').createIndex({ timestamp: -1 }),
         database.collection('events').createIndex({ timestamp: -1 }),
         database.collection('images').createIndex({ timestamp: -1 }),
+        database.collection('images').createIndex({ cycle_id: -1 }),
+        database.collection('gas').createIndex({ timestamp: -1 }),
+        database.collection('gas').createIndex({ cycle_id: -1 }),
         database.collection('pose').createIndex({ timestamp: -1 }),
       ]);
       db = database;
@@ -88,16 +91,17 @@ export async function getMongoStatus() {
     };
   }
   try {
-    const [telemetry, events, images, pose] = await Promise.all([
+    const [telemetry, events, images, gas, pose] = await Promise.all([
       database.collection('telemetry').estimatedDocumentCount(),
       database.collection('events').estimatedDocumentCount(),
       database.collection('images').estimatedDocumentCount(),
+      database.collection('gas').estimatedDocumentCount(),
       database.collection('pose').estimatedDocumentCount(),
     ]);
     return {
       connected: true,
       db: dbName,
-      collections: { telemetry, events, images, pose },
+      collections: { telemetry, events, images, gas, pose },
       error: null,
     };
   } catch (err) {

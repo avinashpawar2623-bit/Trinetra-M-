@@ -3,49 +3,62 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Camera, HardDrive, Radio } from 'lucide-react';
 import { LORA_CAPTURE_INTERVAL_MS } from '../../config/constants';
 import { subscribeLatestImages, subscribePiBufferedImages } from '../../services/images';
+import { fetchLocalImages } from '../../services/localMongo';
 import { useLoraSerial } from '../../hooks/useLoraSerial';
 import { formatAge } from '../../lib/levels';
 import Readout from '../ui/Readout';
 
 /**
  * Compact replacement for the live MJPEG stream when the telemetry link is in LORA mode.
- * Never mounts an MJPEG <img> connection. Shows the latest still capture (USB LoRa serial,
- * Pi buffer, or Firestore), 5s capture cadence progress, and LoRa link metrics.
+ * Never mounts an MJPEG <img> connection. Immediately shows incoming USB LoRa JPEG
+ * snapshots and falls back to the latest saved MongoDB / Firestore / Pi buffer image.
  */
 export default function LoRaCameraStub({ linkInfo, now }) {
   const [latestFirestore, setLatestFirestore] = useState(null);
+  const [latestMongo, setLatestMongo] = useState(null);
   const [piBuffered, setPiBuffered] = useState([]);
   const [loading, setLoading] = useState(true);
   const loraSerial = useLoraSerial();
 
   useEffect(() => {
-    return subscribeLatestImages(1, ({ images }) => {
-      setLatestFirestore(images[0] || null);
-      setLoading(false);
+    let cancelled = false;
+    fetchLocalImages(1).then((items) => {
+      if (!cancelled) {
+        if (items[0]) setLatestMongo(items[0]);
+        setLoading(false);
+      }
     });
+    const unsub = subscribeLatestImages(1, ({ images }) => {
+      if (!cancelled) {
+        setLatestFirestore(images[0] || null);
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
     return subscribePiBufferedImages(setPiBuffered);
   }, []);
 
-  const serialImg = loraSerial.latestImage
+  const serialImg = loraSerial.latestImage?.dataUrl
     ? {
         thumbUrl: loraSerial.latestImage.dataUrl,
         timestamp: loraSerial.latestImage.timestamp,
-        source: 'lora-usb',
+        source: 'lora',
         width: 320,
         height: 240,
       }
     : null;
 
-  const remoteLatest =
-    piBuffered[0] && (!latestFirestore || piBuffered[0].timestamp > latestFirestore.timestamp)
-      ? piBuffered[0]
-      : latestFirestore;
+  const storedCandidates = [piBuffered[0], latestMongo, latestFirestore].filter(Boolean);
+  const remoteLatest = storedCandidates.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0] || null;
 
   const latest =
-    serialImg && (!remoteLatest || serialImg.timestamp >= remoteLatest.timestamp)
+    serialImg && (!remoteLatest || serialImg.timestamp >= (remoteLatest.timestamp || 0))
       ? serialImg
       : remoteLatest;
 
@@ -104,14 +117,14 @@ export default function LoRaCameraStub({ linkInfo, now }) {
       {/* Latest still thumbnail */}
       <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
         <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-[2px] border border-[var(--line)] bg-[var(--viewport-bg)]">
-          {loading ? (
-            <span className="font-mono text-[10px] text-[var(--muted)]">LOADING…</span>
-          ) : latest?.thumbUrl ? (
+          {latest?.thumbUrl ? (
             <img
               src={latest.thumbUrl}
               alt="Latest rover still capture"
               className="h-full w-full object-contain"
             />
+          ) : loading ? (
+            <span className="font-mono text-[10px] text-[var(--muted)]">LOADING…</span>
           ) : (
             <div className="flex flex-col items-center gap-1 text-[var(--muted)]">
               <Camera className="h-5 w-5" strokeWidth={1.5} />
