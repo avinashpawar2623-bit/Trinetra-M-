@@ -38,10 +38,12 @@ function toMillis(val) {
 function normalizeImageDoc(id, d) {
   if (!d || typeof d !== 'object') return null;
   const srcUrl = typeof d.url === 'string' && d.url.trim() ? d.url.trim() : null;
-  const thumb =
-    typeof d.thumbB64 === 'string' && d.thumbB64.trim()
-      ? (d.thumbB64.startsWith('data:') ? d.thumbB64 : `data:image/jpeg;base64,${d.thumbB64}`)
-      : null;
+  const rawB64 = typeof d.thumbB64 === 'string' && d.thumbB64.trim()
+    ? d.thumbB64
+    : (typeof d.jpg_b64 === 'string' && d.jpg_b64.trim() ? d.jpg_b64 : null);
+  const thumb = rawB64
+    ? (rawB64.startsWith('data:') ? rawB64 : `data:image/jpeg;base64,${rawB64}`)
+    : null;
 
   // Support single-object fields (label, confidence, bbox) or array `detections`
   let detections = Array.isArray(d.detections) ? d.detections : [];
@@ -240,19 +242,16 @@ export function subscribeLatestImages(max = IMAGES_REALTIME_LIMIT, onData) {
         .filter(Boolean);
       for (const img of images) saveLocalImage(img);
       const lastDoc = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null;
-      if (images.length === 0) {
-        const localItems = await fetchLocalImages(max);
-        onData({
-          images: localItems,
-          lastDoc: null,
-          hasMore: false,
-          loading: false,
-          error: null,
-        });
-        return;
+      const localItems = await fetchLocalImages(max);
+      const mergedMap = new Map();
+      for (const img of [...images, ...localItems]) {
+        if (!mergedMap.has(img.id)) mergedMap.set(img.id, img);
       }
+      const merged = [...mergedMap.values()]
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        .slice(0, max);
       onData({
-        images,
+        images: merged,
         lastDoc,
         hasMore: snapshot.docs.length >= max,
         loading: false,
