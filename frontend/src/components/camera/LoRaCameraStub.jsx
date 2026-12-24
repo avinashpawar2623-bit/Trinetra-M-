@@ -3,18 +3,20 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Camera, HardDrive, Radio } from 'lucide-react';
 import { LORA_CAPTURE_INTERVAL_MS } from '../../config/constants';
 import { subscribeLatestImages, subscribePiBufferedImages } from '../../services/images';
+import { useLoraSerial } from '../../hooks/useLoraSerial';
 import { formatAge } from '../../lib/levels';
 import Readout from '../ui/Readout';
 
 /**
  * Compact replacement for the live MJPEG stream when the telemetry link is in LORA mode.
- * Never mounts an MJPEG <img> connection. Shows the latest still capture, 5s capture
- * cadence progress, Pi offline buffer queue count (if reported), and LoRa link metrics.
+ * Never mounts an MJPEG <img> connection. Shows the latest still capture (USB LoRa serial,
+ * Pi buffer, or Firestore), 5s capture cadence progress, and LoRa link metrics.
  */
 export default function LoRaCameraStub({ linkInfo, now }) {
   const [latestFirestore, setLatestFirestore] = useState(null);
   const [piBuffered, setPiBuffered] = useState([]);
   const [loading, setLoading] = useState(true);
+  const loraSerial = useLoraSerial();
 
   useEffect(() => {
     return subscribeLatestImages(1, ({ images }) => {
@@ -27,12 +29,31 @@ export default function LoRaCameraStub({ linkInfo, now }) {
     return subscribePiBufferedImages(setPiBuffered);
   }, []);
 
-  const latest =
+  const serialImg = loraSerial.latestImage
+    ? {
+        thumbUrl: loraSerial.latestImage.dataUrl,
+        timestamp: loraSerial.latestImage.timestamp,
+        source: 'lora-usb',
+        width: 320,
+        height: 240,
+      }
+    : null;
+
+  const remoteLatest =
     piBuffered[0] && (!latestFirestore || piBuffered[0].timestamp > latestFirestore.timestamp)
       ? piBuffered[0]
       : latestFirestore;
 
-  const q = linkInfo?.quality || {};
+  const latest =
+    serialImg && (!remoteLatest || serialImg.timestamp >= remoteLatest.timestamp)
+      ? serialImg
+      : remoteLatest;
+
+  const q = {
+    ...(linkInfo?.quality || {}),
+    rssi: loraSerial.rssi ?? linkInfo?.quality?.rssi ?? null,
+    snr: loraSerial.snr ?? linkInfo?.quality?.snr ?? null,
+  };
   const cadenceMs = linkInfo?.captureIntervalMs || LORA_CAPTURE_INTERVAL_MS;
   const elapsedMs = latest?.timestamp ? Math.max(0, now - latest.timestamp) : null;
   const cycleMs = elapsedMs !== null ? elapsedMs % cadenceMs : 0;

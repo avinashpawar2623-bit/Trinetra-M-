@@ -6,6 +6,7 @@ import {
   Compass,
   Gamepad2,
   Image as ImageIcon,
+  Radio,
   ScrollText,
 } from 'lucide-react';
 import { canControlRover } from '../../lib/rbac';
@@ -14,6 +15,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', short: 'Dash', hint: 'G D', icon: Activity },
   { to: '/images', label: 'Images', short: 'Images', hint: 'G I', icon: ImageIcon },
   { to: '/map', label: 'Localisation', short: 'Map', hint: 'G M', icon: Compass },
+  { to: '/lora', label: 'LoRa Base', short: 'LoRa', hint: 'G L', icon: Radio },
   { to: '/events', label: 'Event log', short: 'Events', hint: 'G E', icon: ScrollText },
 ];
 

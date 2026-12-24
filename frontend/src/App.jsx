@@ -8,7 +8,8 @@ import Dashboard from './pages/Dashboard';
 import { canControlRover } from './lib/rbac';
 
 const ImagesPage = lazy(() => import('./pages/ImagesPage'));
-const MapComingSoon = lazy(() => import('./pages/MapComingSoon'));
+const MapPage = lazy(() => import('./pages/MapPage'));
+const LoraLinkComingSoon = lazy(() => import('./pages/LoraLinkComingSoon'));
 const EventsPage = lazy(() => import('./pages/EventsPage'));
 const ControllerScreen = lazy(() => import('./pages/ControllerScreen'));
 
@@ -22,7 +23,8 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<Dashboard role={role} />} />
                 <Route path="/images" element={<ImagesPage />} />
-                <Route path="/map" element={<MapComingSoon />} />
+                <Route path="/map" element={<MapPage />} />
+                <Route path="/lora" element={<LoraLinkComingSoon />} />
                 <Route path="/events" element={<EventsPage />} />
                 <Route
                   path="/control"

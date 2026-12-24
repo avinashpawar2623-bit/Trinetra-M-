@@ -1,0 +1,232 @@
+import { useState } from 'react';
+import { Radio, Plug, Unplug, Camera, OctagonAlert } from 'lucide-react';
+import { useLoraSerial } from '../hooks/useLoraSerial';
+import { useNow } from '../hooks/useNow';
+import { formatAge } from '../lib/levels';
+import Panel from '../components/ui/Panel';
+import StatusTag from '../components/ui/StatusTag';
+import Readout from '../components/ui/Readout';
+
+const QUICK_COMMANDS = [
+  { cmd: 'STOP', label: 'STOP', danger: true },
+  { cmd: 'RETURN_HOME', label: 'RETURN HOME' },
+  { cmd: 'MODE,0', label: 'Mode 0: Off' },
+  { cmd: 'MODE,4', label: 'Mode 4: Semi-Auto' },
+  { cmd: 'MODE,5', label: 'Mode 5: Full Auto' },
+];
+
+export default function LoraLinkComingSoon() {
+  const {
+    supported,
+    connected,
+    connecting,
+    error,
+    rssi,
+    snr,
+    lastRxAt,
+    packetCount,
+    packetCounts,
+    sensors,
+    latestImage,
+    events,
+    connect,
+    disconnect,
+    sendCommand,
+  } = useLoraSerial();
+  const now = useNow();
+  const [lastCmd, setLastCmd] = useState(null);
+
+  async function handleCmd(cmd) {
+    const ok = await sendCommand(cmd);
+    if (ok) setLastCmd({ cmd, at: Date.now() });
+  }
+
+  return (
+    <div className="space-y-3">
+      <Panel
+        title="Base-Station LoRa (USB Serial · NodeMCU 115200)"
+        meta={
+          <div className="flex items-center gap-2">
+            <StatusTag
+              status={connected ? 'nominal' : connecting ? 'warn' : 'offline'}
+              label={connected ? 'USB CONNECTED' : connecting ? 'CONNECTING' : 'DISCONNECTED'}
+            />
+            {connected ? (
+              <button
+                type="button"
+                onClick={() => disconnect()}
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--danger)]/60 bg-[var(--alert-bg)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--danger)] hover:opacity-90"
+              >
+                <Unplug className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Disconnect</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!supported || connecting}
+                onClick={() => connect()}
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--accent)]/60 bg-[var(--panel-2)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plug className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Connect USB (NodeMCU)</span>
+              </button>
+            )}
+          </div>
+        }
+      >
+        {!supported && (
+          <div className="mb-3 rounded-[2px] border border-[var(--warn)]/50 bg-[var(--panel-2)] px-3 py-2 font-mono text-xs text-[var(--warn)]">
+            Web Serial API is not supported in this browser. Open this page in Chrome or Edge (HTTPS or localhost) to connect the NodeMCU over USB.
+          </div>
+        )}
+
+        {error && (
+          <div className="mb-3 rounded-[2px] border border-[var(--danger)]/50 bg-[var(--alert-bg)] px-3 py-2 font-mono text-xs text-[var(--alert-text)]">
+            {error}
+          </div>
+        )}
+
+        {/* Link metrics & packet counters */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+            <Readout label="RSSI" size="sm" value={rssi !== null ? Math.round(rssi) : '--'} unit="dBm" />
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+            <Readout label="SNR" size="sm" value={snr !== null ? snr.toFixed(1) : '--'} unit="dB" />
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+            <Readout
+              label="Total Packets"
+              size="sm"
+              value={packetCount}
+              sub={lastRxAt ? `last ${formatAge(now - lastRxAt)}` : 'no RX yet'}
+            />
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+            <Readout label="Dist / Sens" size="sm" value={`${packetCounts.dist} / ${packetCounts.sens}`} />
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+            <Readout label="Images" size="sm" value={packetCounts.img} />
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+            <Readout label="Events / Stats" size="sm" value={`${packetCounts.event} / ${packetCounts.stats}`} />
+          </div>
+        </div>
+      </Panel>
+
+      <div className="grid gap-3 lg:grid-cols-12">
+        {/* Latest LoRa JPEG Snapshot */}
+        <div className="lg:col-span-6">
+          <Panel
+            title="Latest LoRa JPEG Snapshot"
+            meta={
+              latestImage ? (
+                <span className="font-mono text-[10px] text-[var(--muted)]">
+                  ID {latestImage.id ?? '--'} · {latestImage.bytes ?? '--'} B · {formatAge(now - latestImage.timestamp)}
+                </span>
+              ) : null
+            }
+          >
+            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-[2px] border border-[var(--line)] bg-[var(--viewport-bg)]">
+              {latestImage?.dataUrl ? (
+                <img
+                  src={latestImage.dataUrl}
+                  alt="Latest LoRa JPEG snapshot"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-1.5 text-[var(--muted)]">
+                  <Camera className="h-6 w-6" strokeWidth={1.5} />
+                  <span className="font-mono text-[11px]">NO LORA SNAPSHOT RECEIVED</span>
+                </div>
+              )}
+            </div>
+          </Panel>
+        </div>
+
+        {/* Quick Commands & Live Telemetry */}
+        <div className="space-y-3 lg:col-span-6">
+          <Panel
+            title="LoRa Uplink Commands"
+            meta={
+              lastCmd ? (
+                <span className="font-mono text-[10px] text-[var(--ok)]">
+                  SENT: {lastCmd.cmd} ({formatAge(now - lastCmd.at)})
+                </span>
+              ) : null
+            }
+          >
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {QUICK_COMMANDS.map((item) => (
+                <button
+                  key={item.cmd}
+                  type="button"
+                  disabled={!connected}
+                  onClick={() => handleCmd(item.cmd)}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-[2px] border px-2.5 py-2 font-mono text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${
+                    item.danger
+                      ? 'border-[var(--danger)] bg-[var(--alert-bg)] text-[var(--danger)] hover:opacity-90'
+                      : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
+                  }`}
+                >
+                  {item.danger ? <OctagonAlert className="h-3.5 w-3.5" strokeWidth={1.5} /> : <Radio className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel title="Latest LoRa Sensor Packet">
+            <dl className="grid grid-cols-2 gap-2 font-mono text-[11px] sm:grid-cols-3">
+              <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+                <dt className="text-[9px] uppercase text-[var(--muted)]">Front / Rear</dt>
+                <dd className="font-semibold text-[var(--text)]">
+                  {sensors?.distanceFront != null ? `${sensors.distanceFront.toFixed(1)} cm` : '--'} / {sensors?.distanceRear != null ? `${sensors.distanceRear.toFixed(1)} cm` : '--'}
+                </dd>
+              </div>
+              <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+                <dt className="text-[9px] uppercase text-[var(--muted)]">Temp / Hum</dt>
+                <dd className="font-semibold text-[var(--text)]">
+                  {sensors?.temperature != null ? `${sensors.temperature.toFixed(1)}°C` : '--'} / {sensors?.humidity != null ? `${sensors.humidity.toFixed(0)}%` : '--'}
+                </dd>
+              </div>
+              <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+                <dt className="text-[9px] uppercase text-[var(--muted)]">Bus V / Gas V</dt>
+                <dd className="font-semibold text-[var(--text)]">
+                  {sensors?.busV != null ? `${sensors.busV.toFixed(2)}V` : '--'} / {sensors?.gasVMax != null ? `${sensors.gasVMax.toFixed(2)}V` : '--'}
+                </dd>
+              </div>
+              <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+                <dt className="text-[9px] uppercase text-[var(--muted)]">Flame / Pump</dt>
+                <dd className="font-semibold text-[var(--text)]">
+                  {sensors?.flame === true ? 'ALARM' : sensors?.flame === false ? 'CLEAR' : '--'} / {sensors?.pump === true ? 'ON' : sensors?.pump === false ? 'OFF' : '--'}
+                </dd>
+              </div>
+              <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+                <dt className="text-[9px] uppercase text-[var(--muted)]">Gas / Tilt</dt>
+                <dd className="font-semibold text-[var(--text)]">
+                  {sensors?.gasAlert === true ? 'ALERT' : sensors?.gasAlert === false ? 'OK' : '--'} / {sensors?.tiltAlert === true ? 'TILT' : sensors?.tiltAlert === false ? 'OK' : '--'}
+                </dd>
+              </div>
+              <div className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] p-2">
+                <dt className="text-[9px] uppercase text-[var(--muted)]">GPS</dt>
+                <dd className="truncate font-semibold text-[var(--text)]">
+                  {sensors?.gpsFix ? `${sensors.gpsLat?.toFixed(4)}, ${sensors.gpsLon?.toFixed(4)}` : 'NO FIX'}
+                </dd>
+              </div>
+            </dl>
+            {events.length > 0 && (
+              <div className="mt-2 max-h-28 space-y-1 overflow-y-auto border-t border-[var(--line)] pt-2 font-mono text-[10px]">
+                {events.slice(0, 5).map((ev, idx) => (
+                  <div key={`${ev.receivedAt}-${idx}`} className="text-[var(--muted)]">
+                    [{new Date(ev.receivedAt).toLocaleTimeString()}] {JSON.stringify(ev)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}

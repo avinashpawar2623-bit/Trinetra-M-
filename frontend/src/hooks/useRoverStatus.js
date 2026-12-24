@@ -3,16 +3,38 @@ import { RTDB_PATHS } from '../config/constants';
 import { normalizeStatus } from '../lib/normalize';
 import { usePiApi } from './usePiApi';
 import { useRtdbValue } from './useRtdbValue';
+import { useLinkMode } from './useLinkMode';
+import { useLoraSerial } from './useLoraSerial';
 
 /**
- * Rover connection status with seamless Pi WebSocket <-> RTDB (LoRa) handoff.
- * Memoized so `data` keeps a stable reference across 1s clock ticks.
+ * Rover connection status with seamless Pi WebSocket <-> RTDB (LoRa) handoff,
+ * plus offline Base-Station LoRa USB Serial when link mode is LORA.
  */
 export function useRoverStatus() {
   const { status: piStatus, link: piLink } = usePiApi();
   const rtdbStatus = useRtdbValue(RTDB_PATHS.status, normalizeStatus);
+  const linkInfo = useLinkMode();
+  const loraSerial = useLoraSerial();
 
   return useMemo(() => {
+    if (linkInfo.mode === 'LORA') {
+      return {
+        data: {
+          connected: loraSerial.connected,
+          lastSeen: loraSerial.lastRxAt,
+          link: 'LORA',
+          rssi: loraSerial.rssi ?? rtdbStatus.data?.rssi ?? null,
+          snr: loraSerial.snr ?? rtdbStatus.data?.snr ?? null,
+          packetLoss: null,
+          spreadingFactor: 7,
+          bufferedImages: null,
+          captureIntervalS: null,
+        },
+        loading: false,
+        error: null,
+      };
+    }
+
     const piTs = piStatus.data?.lastSeen ?? 0;
     const rtdbTs = rtdbStatus.data?.lastSeen ?? 0;
     const useRtdbPrimary =
@@ -50,5 +72,5 @@ export function useRoverStatus() {
 
     if (rtdbStatus.data || !piStatus.error) return rtdbStatus;
     return rtdbStatus.loading ? rtdbStatus : piStatus;
-  }, [piStatus, piLink, rtdbStatus]);
+  }, [piStatus, piLink, rtdbStatus, linkInfo.mode, loraSerial.connected, loraSerial.lastRxAt, loraSerial.rssi, loraSerial.snr]);
 }
