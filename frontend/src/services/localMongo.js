@@ -1,12 +1,10 @@
 /**
- * Local MongoDB storage client (via the Express backend /api/storage/*).
- * Only sends requests when VITE_API_BASE_URL is configured or in Vite dev mode
- * (where /api proxies to localhost:3001). Never hits relative /api on Vercel.
+ * MongoDB storage client (via /api/storage/* — same-origin Vercel serverless
+ * in production, Vite /api proxy in dev, or VITE_API_BASE_URL when set).
  */
 import { API_BASE_URL, resolveApiUrl } from '../config/constants';
 
 function storageUrl(subpath) {
-  if (!API_BASE_URL && !import.meta.env.DEV) return null;
   return resolveApiUrl(`api/storage/${subpath}`, API_BASE_URL);
 }
 

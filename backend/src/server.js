@@ -64,13 +64,16 @@ export function createApp(overrides = {}) {
   return app;
 }
 
+const app = createApp();
+
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirectRun) {
   const PORT = Number(process.env.PORT) || 3001;
-  const app = createApp();
   app.listen(PORT, () => {
     console.log(`[server] TRINETRA backend on http://localhost:${PORT} (${process.env.NODE_ENV === 'production' ? 'production' : 'development'})`);
     if (!process.env.CAMERA_STREAM_URL) console.log('[server] CAMERA_STREAM_URL not set; /api/camera/stream will return 503.');
     if (!process.env.PI_BASE_URL) console.log('[server] PI_BASE_URL not set; motor commands will fail closed.');
   });
 }
+
+export default app;
