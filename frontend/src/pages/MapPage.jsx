@@ -88,6 +88,36 @@ export default function MapPage() {
     });
   }, []);
 
+  // Feed live Pi NEO-6M GPS telemetry from /ws into MapPage pose & trail
+  const sData = sensors.data;
+  useEffect(() => {
+    if (!sData) return;
+    if (sData.gpsOk === null && sData.gpsLat === null && sData.gpsLon === null) return;
+    const next = {
+      lat: sData.gpsLat,
+      lon: sData.gpsLon,
+      heading: null,
+      speed: sData.gpsSpeedKmh != null ? sData.gpsSpeedKmh / 3.6 : null,
+      fix: sData.gpsFix === true,
+      fixLabel: sData.gpsFix === true ? 'FIX' : 'NO FIX',
+      sats: sData.gpsSats ?? null,
+      hdop: sData.gpsHdop ?? null,
+      alt: sData.gpsAltM ?? null,
+      timestamp: sData.updatedAt || sData.deviceTimestamp || Date.now(),
+    };
+    setPose(next);
+    setPoseError(null);
+    if (next.lat !== null && next.lon !== null && (next.fix || next.lat !== 0 || next.lon !== 0)) {
+      setLastKnown(next);
+      setHome((prevHome) => prevHome || { lat: next.lat, lon: next.lon });
+      setTrail((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.lat === next.lat && last.lon === next.lon) return prev;
+        return decimateTrail([...prev, next], MAP_TRAIL_MAX_POINTS);
+      });
+    }
+  }, [sData]);
+
   // Plot front ultrasonic obstacle points along rover heading
   const frontDist = sensors.data?.distanceFront;
   useEffect(() => {

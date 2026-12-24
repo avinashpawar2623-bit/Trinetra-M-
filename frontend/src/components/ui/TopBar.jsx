@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Moon, Server, Settings, Sun } from 'lucide-react';
+import { Moon, Plug, Server, Settings, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { usePiConnection } from '../../hooks/usePiConnection';
+import { useLoraSerial } from '../../hooks/useLoraSerial';
 import { PI_URL_PRESETS } from '../../lib/piConnection';
 import StatusTag from './StatusTag';
 import LogoutButton from '../auth/LogoutButton';
@@ -40,6 +41,7 @@ export default function TopBar({
   onOpenSettings,
 }) {
   const { theme, toggleTheme } = useTheme();
+  const loraSerial = useLoraSerial();
   const {
     baseUrl,
     presetId,
@@ -125,6 +127,7 @@ export default function TopBar({
                     type="button"
                     onClick={() => onToggleLinkMode(m)}
                     aria-pressed={active}
+                    title={m === 'LORA' ? 'LORA OFFLINE (NodeMCU USB Serial)' : 'WIFI (Pi HTTP/WS)'}
                     className={`rounded-[1px] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] ${
                       active
                         ? 'bg-[var(--panel-2)] text-[var(--accent)] border border-[var(--accent)]/50'
@@ -136,6 +139,21 @@ export default function TopBar({
                 );
               })}
             </div>
+            {linkMode === 'LORA' && (
+              <button
+                type="button"
+                onClick={() => (loraSerial.connected ? loraSerial.disconnect() : loraSerial.connect())}
+                title={loraSerial.error || (loraSerial.connected ? 'Disconnect NodeMCU USB' : 'Connect NodeMCU USB (115200 baud)')}
+                className={`inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  loraSerial.connected
+                    ? 'border-[var(--ok)]/50 bg-[var(--panel-2)] text-[var(--ok)]'
+                    : 'border-[var(--line)] bg-[var(--bg)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
+                }`}
+              >
+                <Plug className="h-2.5 w-2.5" strokeWidth={1.5} aria-hidden="true" />
+                <span>{loraSerial.connected ? 'USB OK' : 'USB'}</span>
+              </button>
+            )}
             {linkOverride && (
               <button
                 type="button"

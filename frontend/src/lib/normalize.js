@@ -242,6 +242,7 @@ export function normalizePiSensors(raw) {
     gpsSats: toNumber(raw.gps_sats),
     gpsSpeedKmh: toNumber(raw.gps_speed_kmh),
     gpsAltM: toNumber(raw.gps_alt_m),
+    gpsHdop: toNumber(raw.gps_hdop ?? raw.hdop),
     gpsOk: optionalBool(raw, ['gps_ok']),
 
     // LoRa Ra-01H (433 MHz offline fail-safe)

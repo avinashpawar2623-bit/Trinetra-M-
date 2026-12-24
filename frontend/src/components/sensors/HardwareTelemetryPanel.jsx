@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Panel from '../ui/Panel';
 import StatusTag from '../ui/StatusTag';
 import { AUTONOMY_ENABLED } from '../../config/constants';
@@ -176,7 +177,7 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
 
         {/* GPS */}
         <SubCard
-          title="GPS"
+          title="GPS · NEO-6M"
           ok={sensors?.gpsOk}
           okLabel={sensors?.gpsFix === true ? 'FIX' : 'NO FIX'}
         >
@@ -184,6 +185,16 @@ export default function HardwareTelemetryPanel({ sensors, canControl = true }) {
           <Metric label="Lon" value={fmtNum(sensors?.gpsLon, 5)} />
           <Metric label="Sats / Alt" value={`${sensors?.gpsSats ?? '--'} / ${fmtNum(sensors?.gpsAltM, 0, 'm')}`} />
           <Metric label="Speed" value={fmtNum(sensors?.gpsSpeedKmh, 1, ' km/h')} />
+          {sensors?.gpsLat != null && sensors?.gpsLon != null && (
+            <div className="col-span-2 pt-0.5">
+              <Link
+                to={`/map?lat=${sensors.gpsLat}&lon=${sensors.gpsLon}`}
+                className="inline-block font-mono text-[10px] text-[var(--accent)] hover:underline"
+              >
+                Open on Map →
+              </Link>
+            </div>
+          )}
         </SubCard>
 
         {/* LoRa Ra-01H (optional base-station link) */}

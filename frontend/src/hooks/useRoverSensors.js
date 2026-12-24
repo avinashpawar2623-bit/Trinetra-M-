@@ -3,16 +3,28 @@ import { RTDB_PATHS } from '../config/constants';
 import { normalizeSensors } from '../lib/normalize';
 import { usePiApi } from './usePiApi';
 import { useRtdbValue } from './useRtdbValue';
+import { useLinkMode } from './useLinkMode';
+import { useLoraSerial } from './useLoraSerial';
 
 /**
- * Live sensor readings with seamless Pi WebSocket <-> RTDB (LoRa) handoff.
- * Memoized so `data` keeps a stable reference across 1s clock ticks.
+ * Live sensor readings with seamless Pi WebSocket <-> RTDB (LoRa) handoff,
+ * plus offline Base-Station LoRa USB Serial when link mode is LORA.
  */
 export function useRoverSensors() {
   const { sensors: piSensors, link: piLink } = usePiApi();
   const rtdbSensors = useRtdbValue(RTDB_PATHS.sensors, normalizeSensors);
+  const linkInfo = useLinkMode();
+  const loraSerial = useLoraSerial();
 
   return useMemo(() => {
+    if (linkInfo.mode === 'LORA') {
+      return {
+        data: loraSerial.sensors ?? rtdbSensors.data ?? null,
+        loading: false,
+        error: null,
+      };
+    }
+
     const piTs = piSensors.data?.updatedAt ?? 0;
     const rtdbTs = rtdbSensors.data?.updatedAt ?? 0;
 
@@ -35,5 +47,5 @@ export function useRoverSensors() {
     if (piSensors.data) return piSensors;
     if (!piSensors.error) return rtdbSensors;
     return rtdbSensors.loading ? rtdbSensors : piSensors;
-  }, [piSensors, piLink, rtdbSensors]);
+  }, [piSensors, piLink, rtdbSensors, linkInfo.mode, loraSerial.sensors]);
 }
