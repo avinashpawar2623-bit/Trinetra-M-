@@ -45,8 +45,6 @@ function GasChannelRow({ label, target, active, pct, voltage, warnOnly, levelInf
       ? (warnOnly ? 'WARN' : 'ALARM')
       : rawStatus || (active === false ? 'CLEAR' : hasPct ? tone.label : hasVoltage ? 'ADC' : 'NO DATA');
   const barPct = hasPct ? Math.max(0, Math.min(100, pct)) : active === true ? 100 : 0;
-  const warningOnly = active == null && level === 'warning';
-  const showStatusTag = !(hideWarningOnlyBadge && warningOnly);
 
   return (
     <div
@@ -88,7 +86,7 @@ function GasChannelRow({ label, target, active, pct, voltage, warnOnly, levelInf
           >
             {hasPct ? `${pct.toFixed(1)}%` : hasVoltage ? '' : '--%'}
           </span>
-          {showStatusTag && <StatusTag status={statusType} label={statusText} />}
+          <StatusTag status={statusType} label={statusText} />
         </div>
       </div>
 
