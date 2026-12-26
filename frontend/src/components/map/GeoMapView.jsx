@@ -292,6 +292,11 @@ export default function GeoMapView({
 
   return (
     <div className="crosshair-frame relative h-[440px] w-full overflow-hidden rounded-[2px] border border-[var(--line)] bg-[var(--bg)] sm:h-[520px]">
+      <style>{`
+        .tm-osm-dark .leaflet-tile-pane {
+          filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+        }
+      `}</style>
       <span className="crosshair-tick crosshair-tl" aria-hidden="true" />
       <span className="crosshair-tick crosshair-tr" aria-hidden="true" />
       <span className="crosshair-tick crosshair-bl" aria-hidden="true" />
@@ -323,14 +328,14 @@ export default function GeoMapView({
       <MapContainer
         center={activePos}
         zoom={18}
-        className="h-full w-full"
+        className={`h-full w-full ${theme === 'dark' ? 'tm-osm-dark' : ''}`}
         zoomControl={true}
       >
         {!tileFailed && (
           <TileLayer
             key={tileUrl}
             url={tileUrl}
-            attribution="&copy; OpenStreetMap &copy; CARTO"
+            attribution="&copy; OpenStreetMap contributors"
             eventHandlers={{
               tileerror: () => setTileFailed(true),
             }}
