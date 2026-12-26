@@ -178,15 +178,63 @@ router.post('/images', express.json({ limit: '5mb' }), async (req, res) => {
 router.get('/images', async (req, res) => {
   const db = await requireDb(res);
   if (!db) return undefined;
-  const limit = clampLimit(req.query.limit, 50, 200);
+  const limit = clampLimit(req.query.limit, 24, 100);
+  const rawBefore = Number(req.query.before);
+  const rawSkip = Number(req.query.skip);
+  const filter = Number.isFinite(rawBefore) && rawBefore > 0 ? { timestamp: { $lt: rawBefore } } : {};
+  const skip = Number.isFinite(rawSkip) && rawSkip > 0 ? Math.floor(rawSkip) : 0;
+
   const docs = await db
     .collection('images')
-    .find({})
-    .sort({ timestamp: -1 })
-    .limit(limit)
+    .find(filter, {
+      projection: {
+        externalId: 1,
+        id: 1,
+        cycle_id: 1,
+        source: 1,
+        timestamp: 1,
+        capturedAt: 1,
+        createdAt: 1,
+        savedAt: 1,
+        jpg_b64: 1,
+        thumbB64: 1,
+        data: 1,
+        dataUrl: 1,
+        image_url: 1,
+        imageUrl: 1,
+        url: 1,
+        thumbUrl: 1,
+        width: 1,
+        height: 1,
+        label: 1,
+        confidence: 1,
+        detections: 1,
+        lat: 1,
+        lon: 1,
+        note: 1,
+        rssi: 1,
+        snr: 1,
+        chunksReceived: 1,
+        totalChunks: 1,
+      },
+    })
+    .sort({ timestamp: -1, _id: -1 })
+    .skip(skip)
+    .limit(limit + 1)
     .toArray();
+
+  const hasMore = docs.length > limit;
+  const pageDocs = hasMore ? docs.slice(0, limit) : docs;
+  const items = pageDocs.map((d) => ({ ...d, id: d.externalId || d.id || String(d._id) }));
+  const nextBefore = hasMore && items.length
+    ? (typeof items[items.length - 1].timestamp === 'number' ? items[items.length - 1].timestamp : null)
+    : null;
+
   return res.json({
-    items: docs.map((d) => ({ ...d, id: d.externalId || String(d._id) })),
+    items,
+    hasMore,
+    nextBefore,
+    nextSkip: hasMore ? skip + items.length : null,
   });
 });
 

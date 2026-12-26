@@ -21,6 +21,8 @@ import {
   subscribePiBufferedImages,
   syncBufferedCaptures,
 } from '../services/images';
+import { fetchLocalImagesPage } from '../services/localMongo';
+import { useLoraSerial } from '../hooks/useLoraSerial';
 import { useRtdbValue } from '../hooks/useRtdbValue';
 import { useLinkMode } from '../hooks/useLinkMode';
 import Panel from '../components/ui/Panel';
@@ -375,6 +377,16 @@ export default function ImagesPage() {
   const [liveState, setLiveState] = useState({
     images: [],
     lastDoc: null,
+    mongoNextBefore: null,
+    mongoNextSkip: null,
+    hasMore: false,
+    loading: true,
+    error: null,
+  });
+  const [mongoState, setMongoState] = useState({
+    items: [],
+    nextBefore: null,
+    nextSkip: null,
     hasMore: false,
     loading: true,
     error: null,
@@ -382,8 +394,10 @@ export default function ImagesPage() {
   const [olderImages, setOlderImages] = useState([]);
   const [piBufferedImages, setPiBufferedImages] = useState([]);
   const [olderCursor, setOlderCursor] = useState(null);
+  const [olderMongoCursor, setOlderMongoCursor] = useState({ before: null, skip: null });
   const [olderHasMore, setOlderHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const lora = useLoraSerial();
 
   const [timeRange, setTimeRange] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
@@ -399,6 +413,22 @@ export default function ImagesPage() {
   const linkInfo = useLinkMode();
 
   useEffect(() => {
+    let active = true;
+    fetchLocalImagesPage({ limit: IMAGES_REALTIME_LIMIT }).then((res) => {
+      if (!active) return;
+      setMongoState({
+        items: res.items,
+        nextBefore: res.nextBefore,
+        nextSkip: res.nextSkip,
+        hasMore: res.hasMore,
+        loading: false,
+        error: res.error,
+      });
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     return subscribeLatestImages(IMAGES_REALTIME_LIMIT, (state) => {
       setLiveState(state);
     });
@@ -408,15 +438,63 @@ export default function ImagesPage() {
     return subscribePiBufferedImages(setPiBufferedImages);
   }, []);
 
+  // Collect live LoRa `img` packets received via USB Serial so they appear immediately
+  const loraLiveImages = useMemo(() => {
+    const out = [];
+    const seen = new Set();
+    const push = (imgObj) => {
+      if (!imgObj || typeof imgObj !== 'object') return;
+      const src = imgObj.dataUrl || (imgObj.jpg_b64 ? `data:image/jpeg;base64,${imgObj.jpg_b64}` : null);
+      if (!src) return;
+      const id = String(imgObj.id || (imgObj.cycleId != null ? `lora-${imgObj.cycleId}` : `lora-${imgObj.timestamp || Date.now()}`));
+      if (seen.has(id)) return;
+      seen.add(id);
+      out.push({
+        id,
+        timestamp: typeof imgObj.timestamp === 'number' ? imgObj.timestamp : Date.now(),
+        uploadedAt: typeof imgObj.timestamp === 'number' ? imgObj.timestamp : Date.now(),
+        url: src,
+        thumbUrl: src,
+        width: 320,
+        height: 240,
+        source: 'lora',
+        buffered: false,
+        label: null,
+        confidence: null,
+        detections: [],
+        lat: null,
+        lon: null,
+        note: imgObj.cycleId != null ? `LoRa cycle #${imgObj.cycleId}` : null,
+        chunksReceived: null,
+        totalChunks: null,
+      });
+    };
+    if (lora.latestImage) push(lora.latestImage);
+    if (lora.cycles && typeof lora.cycles === 'object') {
+      for (const cyc of Object.values(lora.cycles)) {
+        if (cyc?.packets?.img) push(cyc.packets.img);
+      }
+    }
+    return out;
+  }, [lora.latestImage, lora.cycles]);
+
   const allImages = useMemo(() => {
     const map = new Map();
-    for (const img of piBufferedImages) map.set(img.id, img);
-    for (const img of liveState.images) map.set(img.id, img);
+    for (const img of loraLiveImages) map.set(img.id, img);
+    for (const img of piBufferedImages) {
+      if (!map.has(img.id)) map.set(img.id, img);
+    }
+    for (const img of mongoState.items) {
+      if (!map.has(img.id)) map.set(img.id, img);
+    }
+    for (const img of liveState.images) {
+      if (!map.has(img.id)) map.set(img.id, img);
+    }
     for (const img of olderImages) {
       if (!map.has(img.id)) map.set(img.id, img);
     }
     return [...map.values()];
-  }, [piBufferedImages, liveState.images, olderImages]);
+  }, [loraLiveImages, piBufferedImages, mongoState.items, liveState.images, olderImages]);
 
   const classOptions = useMemo(() => {
     const set = new Set();
@@ -453,18 +531,51 @@ export default function ImagesPage() {
   const selectedImage = selectedIndex >= 0 ? filtered[selectedIndex] : null;
 
   const handleLoadMore = useCallback(async () => {
+    if (loadingMore) return;
+    const mongoBefore = olderMongoCursor.before ?? liveState.mongoNextBefore ?? mongoState.nextBefore;
+    const mongoSkip = olderMongoCursor.skip ?? liveState.mongoNextSkip ?? mongoState.nextSkip;
     const cursor = olderCursor || liveState.lastDoc;
-    if (!cursor || loadingMore) return;
+    if (!mongoBefore && !mongoSkip && !cursor) return;
+
     setLoadingMore(true);
     try {
-      const res = await fetchOlderImages(cursor, IMAGES_REALTIME_LIMIT);
-      setOlderImages((prev) => [...prev, ...res.images]);
-      setOlderCursor(res.lastDoc);
-      setOlderHasMore(res.hasMore);
+      const nextItems = [];
+      let moreMongo = false;
+      let moreFs = false;
+
+      if (mongoBefore || mongoSkip) {
+        const mRes = await fetchLocalImagesPage({
+          limit: IMAGES_REALTIME_LIMIT,
+          before: mongoBefore,
+          skip: mongoBefore ? 0 : mongoSkip,
+        });
+        if (mRes.error) {
+          setMongoState((prev) => ({ ...prev, error: mRes.error }));
+        } else {
+          nextItems.push(...mRes.items);
+          setOlderMongoCursor({ before: mRes.nextBefore, skip: mRes.nextSkip });
+          moreMongo = mRes.hasMore;
+        }
+      }
+
+      if (cursor) {
+        const res = await fetchOlderImages(cursor, IMAGES_REALTIME_LIMIT);
+        nextItems.push(...res.images);
+        setOlderCursor(res.lastDoc);
+        moreFs = res.hasMore;
+      }
+
+      if (nextItems.length > 0) {
+        setOlderImages((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...nextItems.filter((x) => !seen.has(x.id))];
+        });
+      }
+      setOlderHasMore(moreMongo || moreFs);
     } finally {
       setLoadingMore(false);
     }
-  }, [olderCursor, liveState.lastDoc, loadingMore]);
+  }, [olderCursor, olderMongoCursor, liveState.lastDoc, liveState.mongoNextBefore, liveState.mongoNextSkip, mongoState.nextBefore, mongoState.nextSkip, loadingMore]);
 
   async function handleRequestCapture() {
     setReqBusy(true);
@@ -492,7 +603,11 @@ export default function ImagesPage() {
       ? 'grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6'
       : 'grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4';
 
-  const canLoadMore = olderCursor ? olderHasMore : liveState.hasMore;
+  const isLoading = mongoState.loading && liveState.loading && allImages.length === 0;
+  const apiError = mongoState.error || liveState.error;
+  const canLoadMore = (olderCursor || olderMongoCursor.before || olderMongoCursor.skip)
+    ? olderHasMore
+    : (mongoState.hasMore || liveState.hasMore);
 
   return (
     <div className="space-y-3">
@@ -630,15 +745,18 @@ export default function ImagesPage() {
             {reqError}
           </p>
         )}
-        {liveState.error && (
-          <p role="alert" className="mt-2 font-mono text-xs text-[var(--danger)]">
-            {liveState.error}
-          </p>
+        {apiError && (
+          <div
+            role="alert"
+            className="mt-2 rounded-[2px] border border-[var(--danger)]/60 bg-[var(--alert-bg)] px-3 py-2 font-mono text-xs text-[var(--alert-text)]"
+          >
+            {apiError}
+          </div>
         )}
       </Panel>
 
       {/* Gallery body */}
-      {liveState.loading ? (
+      {isLoading ? (
         <div className={gridClass} aria-label="Loading captures">
           {Array.from({ length: 8 }).map((_, i) => (
             <div

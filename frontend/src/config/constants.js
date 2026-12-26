@@ -58,7 +58,7 @@ export const RTDB_PATHS = {
 export const EVENTS_COLLECTION = 'events';
 export const EVENT_LOG_LIMIT = 25;
 export const IMAGES_COLLECTION = 'images';
-export const IMAGES_REALTIME_LIMIT = 50;
+export const IMAGES_REALTIME_LIMIT = 24;
 
 // ---- Connection / staleness ----------------------------------------------
 /** Per-link-mode staleness threshold (ms). */

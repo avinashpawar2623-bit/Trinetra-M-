@@ -26,7 +26,7 @@ import {
   resolveApiUrl,
 } from '../config/constants';
 import { firestore, rtdb, firebaseConfigError } from '../lib/firebase';
-import { fetchLocalImages, saveLocalImage } from './localMongo';
+import { fetchLocalImagesPage, saveLocalImage } from './localMongo';
 
 function toMillis(val) {
   if (!val) return null;
@@ -216,13 +216,15 @@ export function subscribeLatestImages(max = IMAGES_REALTIME_LIMIT, onData) {
   }
 
   if (!firestore) {
-    fetchLocalImages(max).then((localItems) => {
+    fetchLocalImagesPage({ limit: max }).then((mongoRes) => {
       onData({
-        images: localItems,
+        images: mongoRes.items,
         lastDoc: null,
-        hasMore: false,
+        mongoNextBefore: mongoRes.nextBefore,
+        mongoNextSkip: mongoRes.nextSkip,
+        hasMore: mongoRes.hasMore,
         loading: false,
-        error: localItems.length ? null : firebaseConfigError || 'Firestore unavailable',
+        error: mongoRes.items.length ? null : (mongoRes.error || firebaseConfigError || 'Firestore unavailable'),
       });
     });
     return () => {};
@@ -242,30 +244,33 @@ export function subscribeLatestImages(max = IMAGES_REALTIME_LIMIT, onData) {
         .filter(Boolean);
       for (const img of images) saveLocalImage(img);
       const lastDoc = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null;
-      const localItems = await fetchLocalImages(max);
+      const mongoRes = await fetchLocalImagesPage({ limit: max });
       const mergedMap = new Map();
-      for (const img of [...images, ...localItems]) {
+      for (const img of [...images, ...mongoRes.items]) {
         if (!mergedMap.has(img.id)) mergedMap.set(img.id, img);
       }
       const merged = [...mergedMap.values()]
-        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-        .slice(0, max);
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
       onData({
         images: merged,
         lastDoc,
-        hasMore: snapshot.docs.length >= max,
+        mongoNextBefore: mongoRes.nextBefore,
+        mongoNextSkip: mongoRes.nextSkip,
+        hasMore: snapshot.docs.length >= max || mongoRes.hasMore,
         loading: false,
-        error: null,
+        error: merged.length ? null : mongoRes.error,
       });
     },
     async (err) => {
-      const localItems = await fetchLocalImages(max);
+      const mongoRes = await fetchLocalImagesPage({ limit: max });
       onData({
-        images: localItems,
+        images: mongoRes.items,
         lastDoc: null,
-        hasMore: false,
+        mongoNextBefore: mongoRes.nextBefore,
+        mongoNextSkip: mongoRes.nextSkip,
+        hasMore: mongoRes.hasMore,
         loading: false,
-        error: localItems.length ? null : err?.message || 'Failed to load images',
+        error: mongoRes.items.length ? null : (mongoRes.error || err?.message || 'Failed to load images'),
       });
     },
   );
