@@ -30,12 +30,14 @@ export default function LoraLinkComingSoon() {
     sensors,
     latestImage,
     events,
+    packetLog,
     connect,
     disconnect,
     sendCommand,
   } = useLoraSerial();
   const now = useNow();
   const [lastCmd, setLastCmd] = useState(null);
+  const gatewayOnline = connected && Boolean(lastRxAt) && (now - lastRxAt) < 15_000;
 
   async function handleCmd(cmd) {
     const ok = await sendCommand(cmd);
@@ -45,9 +47,13 @@ export default function LoraLinkComingSoon() {
   return (
     <div className="space-y-3">
       <Panel
-        title="Base-Station LoRa (USB Serial · NodeMCU 115200)"
+        title="LoRa Base Station (USB Serial · NodeMCU 115200)"
         meta={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusTag
+              status={gatewayOnline ? 'nominal' : 'offline'}
+              label={gatewayOnline ? 'GATEWAY ONLINE' : 'GATEWAY OFFLINE'}
+            />
             <StatusTag
               status={connected ? 'nominal' : connecting ? 'warn' : 'offline'}
               label={connected ? 'USB CONNECTED' : connecting ? 'CONNECTING' : 'DISCONNECTED'}
@@ -86,6 +92,30 @@ export default function LoraLinkComingSoon() {
             {error}
           </div>
         )}
+
+        {/* Radio parameters & RF spec strip */}
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[10px]">
+            <div className="uppercase text-[var(--muted)]">Frequency</div>
+            <div className="font-semibold text-[var(--text)]">866 MHz (IN 865–867)</div>
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[10px]">
+            <div className="uppercase text-[var(--muted)]">Spreading Factor</div>
+            <div className="font-semibold text-[var(--text)]">SF7</div>
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[10px]">
+            <div className="uppercase text-[var(--muted)]">Bandwidth</div>
+            <div className="font-semibold text-[var(--text)]">BW 125 kHz</div>
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[10px]">
+            <div className="uppercase text-[var(--muted)]">Coding Rate</div>
+            <div className="font-semibold text-[var(--text)]">CR 4/5</div>
+          </div>
+          <div className="rounded-[2px] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[10px]">
+            <div className="uppercase text-[var(--muted)]">Sync Word</div>
+            <div className="font-semibold text-[var(--text)]">0x12</div>
+          </div>
+        </div>
 
         {/* Link metrics & synchronized 4-packet priority queue counters */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -231,6 +261,62 @@ export default function LoraLinkComingSoon() {
           </Panel>
         </div>
       </div>
+
+      {/* Live Synchronized Packet Log (v2_prio) */}
+      <Panel
+        title="Live Synchronized Packet Log (v2_prio)"
+        meta={
+          <span className="font-mono text-[10px] text-[var(--muted)]">
+            {packetLog.length} recent packets · 1.img · 2.gas · 3.flame · 4.dist
+          </span>
+        }
+      >
+        {packetLog.length === 0 ? (
+          <div className="py-4 text-center font-mono text-xs text-[var(--muted)]">
+            No LoRa packets received yet. Connect the NodeMCU via USB (115200 baud) to stream live `v2_prio` packets. Wi-Fi mode continues working normally without it.
+          </div>
+        ) : (
+          <div className="max-h-72 overflow-x-auto overflow-y-auto">
+            <table className="w-full border-collapse font-mono text-[11px]">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-left text-[10px] uppercase text-[var(--muted)]">
+                  <th className="py-1.5 pr-3">Timestamp</th>
+                  <th className="py-1.5 pr-3">Cycle</th>
+                  <th className="py-1.5 pr-3">Type / Order</th>
+                  <th className="py-1.5 pr-3">Payload Summary</th>
+                  <th className="py-1.5 pr-3 text-right">RSSI</th>
+                  <th className="py-1.5 text-right">SNR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {packetLog.map((row, idx) => (
+                  <tr
+                    key={`${row.timestamp}-${row.type}-${idx}`}
+                    className="border-b border-[var(--line)]/50 hover:bg-[var(--panel-2)]"
+                  >
+                    <td className="whitespace-nowrap py-1.5 pr-3 text-[var(--muted)]">
+                      {new Date(row.timestamp).toLocaleTimeString()}
+                    </td>
+                    <td className="whitespace-nowrap py-1.5 pr-3 text-[var(--accent)]">
+                      {row.cycleId != null ? `#${row.cycleId}` : '--'}
+                    </td>
+                    <td className="whitespace-nowrap py-1.5 pr-3 font-semibold text-[var(--text)]">
+                      {row.type} (order {row.order ?? '--'})
+                    </td>
+                    <td className="py-1.5 pr-3 text-[var(--text)]">{row.summary}</td>
+                    <td className="whitespace-nowrap py-1.5 pr-3 text-right text-[var(--muted)]">
+                      {row.rssi != null ? `${Math.round(row.rssi)} dBm` : '--'}
+                    </td>
+                    <td className="whitespace-nowrap py-1.5 text-right text-[var(--muted)]">
+                      {row.snr != null ? `${row.snr.toFixed(1)} dB` : '--'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }

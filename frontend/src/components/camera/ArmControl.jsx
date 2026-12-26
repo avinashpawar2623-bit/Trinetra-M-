@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Circle, CircleDot, RotateCcw, RotateCw } from 'lucide-react';
-import { sendArmCommand } from '../../hooks/usePiApi';
+import { sendArmCommand, usePiApi } from '../../hooks/usePiApi';
 import { useKeybindings } from '../../hooks/useKeybindings';
 import { noteControlActivity, releaseToRemote, subscribeDashboardMode } from '../../lib/dashboardMode';
 import StatusTag from '../ui/StatusTag';
@@ -16,9 +16,41 @@ function makeCmd(overrides) {
   return { ...ZERO, ...overrides };
 }
 
-function sendArm(payload) {
-  sendArmCommand(payload);
+function clampAxis(v) {
+  const n = Number(v);
+  if (n > 0) return 1;
+  if (n < 0) return -1;
+  return 0;
 }
+
+function clampSpeed(v) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return 5;
+  return Math.max(1, Math.min(10, n));
+}
+
+function normalizeArmPayload(payload) {
+  return {
+    base: clampAxis(payload?.base),
+    arm: clampAxis(payload?.arm),
+    wrist: clampAxis(payload?.wrist),
+    clawJ: clampAxis(payload?.clawJ),
+    claw: clampAxis(payload?.claw),
+    rot: clampAxis(payload?.rot),
+    speed: clampSpeed(payload?.speed),
+    reset: payload?.reset === true,
+  };
+}
+
+function sendArm(payload) {
+  sendArmCommand(normalizeArmPayload(payload));
+}
+
+const REMOTE_MODE_LABELS = {
+  0: '0 · Drive',
+  1: '1 · Arm',
+  2: '2 · Dashboard (ONLINE)',
+};
 
 function isFormField(el) {
   if (!el) return false;
@@ -109,9 +141,14 @@ function ArmBtn({ label, Icon, keyHint, held, disabled, onPress, onRelease }) {
 
 export default function ArmControl({ disabled = false, armSpeed = 5 }) {
   const { bindings } = useKeybindings();
+  const { sensors } = usePiApi();
   const [heldIds, setHeldIds] = useState(() => new Set());
   const [rotSpeed, setRotSpeed] = useState(2);
   const [onlineOk, setOnlineOk] = useState(false);
+  const remoteMode = sensors?.data?.remoteMode;
+  const remoteModeLabel = remoteMode != null && REMOTE_MODE_LABELS[remoteMode]
+    ? REMOTE_MODE_LABELS[remoteMode]
+    : null;
 
   const intervalRef = useRef(null);
   const heldPayRef = useRef(null);
@@ -256,9 +293,16 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
       aria-label="Rover arm controls"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-1.5">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
-          Manipulator Arm
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
+            Manipulator Arm
+          </span>
+          {remoteModeLabel && (
+            <span className="rounded-[2px] border border-[var(--line)] bg-[var(--panel-2)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--muted)]">
+              {remoteModeLabel}
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           <StatusTag
             status={disabled ? 'offline' : moving ? 'accent' : onlineOk ? 'nominal' : 'unknown'}

@@ -244,6 +244,7 @@ export function normalizePiSensors(raw) {
     gpsAltM: toNumber(raw.gps_alt_m),
     gpsHdop: toNumber(raw.gps_hdop ?? raw.hdop),
     gpsOk: optionalBool(raw, ['gps_ok']),
+    nav: normalizeNav(raw.nav),
 
     // LoRa Ra-01H (433 MHz offline fail-safe)
     loraOk: optionalBool(raw, ['lora_ok']),
@@ -297,6 +298,34 @@ export function normalizePiSensors(raw) {
 
     deviceTimestamp: toNumber(raw.timestamp ?? raw.ts),
   };
+}
+
+function normalizeNav(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const homeRaw = raw.home;
+  let home = null;
+  if (homeRaw && typeof homeRaw === 'object') {
+    const lat = toNumber(homeRaw.lat ?? homeRaw.gps_lat);
+    const lon = toNumber(homeRaw.lon ?? homeRaw.lng ?? homeRaw.gps_lon);
+    if (isValidGpsCoord(lat, lon)) {
+      home = { lat, lon };
+    }
+  } else if (Array.isArray(homeRaw) && homeRaw.length >= 2) {
+    const lat = toNumber(homeRaw[0]);
+    const lon = toNumber(homeRaw[1]);
+    if (isValidGpsCoord(lat, lon)) {
+      home = { lat, lon };
+    }
+  }
+  return { ...raw, home };
+}
+
+export function isValidGpsCoord(lat, lon) {
+  if (typeof lat !== 'number' || typeof lon !== 'number') return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (lat === 0 && lon === 0) return false;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
+  return true;
 }
 
 function normalizeAutoMode(value) {

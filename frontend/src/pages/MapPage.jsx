@@ -6,6 +6,7 @@ import { useRoverSensors } from '../hooks/useRoverSensors';
 import { useDetections } from '../hooks/useDetections';
 import { useNow } from '../hooks/useNow';
 import { formatAge } from '../lib/levels';
+import { isValidGpsCoord } from '../lib/normalize';
 import {
   decimateTrail,
   haversineMeters,
@@ -66,7 +67,7 @@ export default function MapPage() {
     return subscribePoseAndTrail({
       onPose: (next) => {
         setPose(next);
-        if (next && next.lat !== null && next.lon !== null && (next.fix || next.lat !== 0 || next.lon !== 0)) {
+        if (next && isValidGpsCoord(next.lat, next.lon) && next.fix) {
           setLastKnown(next);
           setHome((prevHome) => prevHome || { lat: next.lat, lon: next.lon });
           setTrail((prev) => {
@@ -88,18 +89,24 @@ export default function MapPage() {
     });
   }, []);
 
-  // Feed live Pi NEO-6M GPS telemetry from /ws into MapPage pose & trail
+  // Feed live Pi NEO-6M GPS telemetry from /ws and /sensors into MapPage pose, home & trail
   const sData = sensors.data;
   useEffect(() => {
     if (!sData) return;
+    if (sData.nav?.home && isValidGpsCoord(sData.nav.home.lat, sData.nav.home.lon)) {
+      setHome((prevHome) => prevHome || sData.nav.home);
+    }
     if (sData.gpsOk === null && sData.gpsLat === null && sData.gpsLon === null) return;
+    const validCoord = isValidGpsCoord(sData.gpsLat, sData.gpsLon);
+    const hasValidFix = sData.gpsFix === true && validCoord;
     const next = {
-      lat: sData.gpsLat,
-      lon: sData.gpsLon,
+      gpsOk: sData.gpsOk,
+      lat: validCoord ? sData.gpsLat : null,
+      lon: validCoord ? sData.gpsLon : null,
       heading: null,
       speed: sData.gpsSpeedKmh != null ? sData.gpsSpeedKmh / 3.6 : null,
-      fix: sData.gpsFix === true,
-      fixLabel: sData.gpsFix === true ? 'FIX' : 'NO FIX',
+      fix: hasValidFix,
+      fixLabel: hasValidFix ? 'GPS Locked' : (sData.gpsOk === false ? 'GPS Offline' : 'Acquiring Satellites'),
       sats: sData.gpsSats ?? null,
       hdop: sData.gpsHdop ?? null,
       alt: sData.gpsAltM ?? null,
@@ -107,7 +114,7 @@ export default function MapPage() {
     };
     setPose(next);
     setPoseError(null);
-    if (next.lat !== null && next.lon !== null && (next.fix || next.lat !== 0 || next.lon !== 0)) {
+    if (hasValidFix) {
       setLastKnown(next);
       setHome((prevHome) => prevHome || { lat: next.lat, lon: next.lon });
       setTrail((prev) => {
@@ -145,8 +152,14 @@ export default function MapPage() {
     ]);
   }, [alarmKey, lastKnown, sensors.data]);
 
-  const activePose = pose && pose.lat !== null && pose.lon !== null ? pose : lastKnown;
-  const hasFix = Boolean(pose?.fix);
+  const activePose = pose && isValidGpsCoord(pose.lat, pose.lon) ? pose : lastKnown;
+  const hasFix = Boolean(pose?.fix && isValidGpsCoord(pose?.lat, pose?.lon));
+  const gpsStatusLabel = hasFix
+    ? 'GPS Locked'
+    : pose?.gpsOk === true || sData?.gpsOk === true
+      ? 'Acquiring Satellites'
+      : 'GPS Offline';
+  const gpsStatusTone = hasFix ? 'nominal' : (gpsStatusLabel === 'Acquiring Satellites' ? 'warn' : 'offline');
 
   const distFromHome = useMemo(() => {
     if (!activePose || !home) return null;
@@ -197,8 +210,8 @@ export default function MapPage() {
         meta={
           <div className="flex items-center gap-3">
             <StatusTag
-              status={hasFix ? 'nominal' : 'alarm'}
-              label={pose ? (hasFix ? pose.fixLabel : 'NO FIX') : 'NO FIX'}
+              status={gpsStatusTone}
+              label={gpsStatusLabel}
             />
             <div
               role="group"
@@ -358,13 +371,15 @@ export default function MapPage() {
         <div className="space-y-3 lg:col-span-4">
           <Panel
             title="Pose & Fix Telemetry"
-            alert={!hasFix}
-            meta={<StatusTag status={hasFix ? 'nominal' : 'alarm'} label={hasFix ? 'FIX OK' : 'NO FIX'} />}
+            alert={!hasFix && gpsStatusLabel === 'GPS Offline'}
+            meta={<StatusTag status={gpsStatusTone} label={gpsStatusLabel} />}
           >
             <div className="space-y-2.5">
               {!hasFix && (
-                <div className="border border-[var(--line)] border-l-2 border-l-[var(--danger)] bg-[var(--alert-bg)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--alert-text)]">
-                  NO FIX — displaying last known coordinates greyed out
+                <div className="border border-[var(--line)] border-l-2 border-l-[var(--warn)] bg-[var(--panel-2)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--muted)]">
+                  {gpsStatusLabel === 'Acquiring Satellites'
+                    ? 'NEO-6M is online and searching for satellites (move outdoors for a fix). Invalid (0, 0) coordinates are filtered.'
+                    : 'GPS Offline — no live NEO-6M telemetry received yet.'}
                 </div>
               )}
 
@@ -405,8 +420,16 @@ export default function MapPage() {
                   <Readout
                     label="GPS fix state"
                     size="sm"
-                    value={pose?.fixLabel || 'NO FIX'}
-                    tone={hasFix ? 'ok' : 'danger'}
+                    value={gpsStatusLabel}
+                    tone={hasFix ? 'ok' : (gpsStatusLabel === 'Acquiring Satellites' ? 'warn' : 'danger')}
+                  />
+                </div>
+                <div className="border border-[var(--line)] bg-[var(--panel-2)] px-2.5 py-1.5">
+                  <Readout
+                    label="Altitude"
+                    size="sm"
+                    value={activePose?.alt != null ? activePose.alt.toFixed(1) : '--'}
+                    unit="m"
                   />
                 </div>
                 <div className="border border-[var(--line)] bg-[var(--panel-2)] px-2.5 py-1.5">

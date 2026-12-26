@@ -10,6 +10,7 @@ import { saveLocalGas, saveLocalImage } from '../services/localMongo';
 const BAUD_RATE = 115200;
 const MAX_EVENTS = 25;
 const MAX_CYCLES = 20;
+const MAX_PACKET_LOG = 50;
 
 let port = null;
 let reader = null;
@@ -35,6 +36,7 @@ let state = {
   stats: null,
   ready: null,
   events: [],
+  packetLog: [],
 };
 
 function emit() {
@@ -63,6 +65,10 @@ function numOrNull(v) {
 function mmToCm(mm) {
   const n = numOrNull(mm);
   return n !== null && n >= 0 ? n / 10 : null;
+}
+
+function appendPacketLog(entry) {
+  return [entry, ...state.packetLog].slice(0, MAX_PACKET_LOG);
 }
 
 function recordCyclePacket(cycleId, order, type, data, now) {
@@ -128,6 +134,15 @@ function handleJsonPacket(pkt) {
       packetCount: state.packetCount + 1,
       packetCounts: nextCounts,
       latestImage: imgObj,
+      packetLog: appendPacketLog({
+        timestamp: now,
+        cycleId,
+        type: 'img',
+        order: imgObj.order,
+        summary: `JPEG ${imgObj.bytes ?? Math.round((pkt.jpg_b64.length * 3) / 4)} B`,
+        rssi,
+        snr,
+      }),
     });
     saveLocalImage({
       id: String(imgObj.id),
@@ -164,6 +179,15 @@ function handleJsonPacket(pkt) {
       cycles: nextCycles,
       packetCount: state.packetCount + 1,
       packetCounts: nextCounts,
+      packetLog: appendPacketLog({
+        timestamp: now,
+        cycleId,
+        type: 'gas',
+        order: pkt.order ?? 2,
+        summary: `MQ2 ${mq2V != null ? mq2V.toFixed(2) : '--'}V · MQ6 ${mq6V != null ? mq6V.toFixed(2) : '--'}V · MQ7 ${mq7V != null ? mq7V.toFixed(2) : '--'}V · MQ135 ${mq135V != null ? mq135V.toFixed(2) : '--'}V${gasAlert ? ' [ALERT]' : ''}`,
+        rssi,
+        snr,
+      }),
       sensors: {
         ...(state.sensors || {}),
         cycleId,
@@ -214,6 +238,15 @@ function handleJsonPacket(pkt) {
       cycles: nextCycles,
       packetCount: state.packetCount + 1,
       packetCounts: nextCounts,
+      packetLog: appendPacketLog({
+        timestamp: now,
+        cycleId,
+        type: 'flame',
+        order: pkt.order ?? 3,
+        summary: `flame=${pkt.flame ? 'YES' : 'NO'} · pump=${pkt.pump ? 'ON' : 'OFF'} · score=${numOrNull(pkt.fire_score) ?? '--'} · ${numOrNull(pkt.temp_c) != null ? `${numOrNull(pkt.temp_c).toFixed(1)}°C` : '--'} / ${numOrNull(pkt.humidity) != null ? `${numOrNull(pkt.humidity).toFixed(0)}%` : '--'}`,
+        rssi,
+        snr,
+      }),
       sensors: {
         ...(state.sensors || {}),
         cycleId,
@@ -245,6 +278,15 @@ function handleJsonPacket(pkt) {
       cycles: nextCycles,
       packetCount: state.packetCount + 1,
       packetCounts: nextCounts,
+      packetLog: appendPacketLog({
+        timestamp: now,
+        cycleId,
+        type: 'dist',
+        order: pkt.order ?? 4,
+        summary: `front=${numOrNull(pkt.front_mm) ?? '--'}mm · rear=${numOrNull(pkt.rear_mm) ?? '--'}mm`,
+        rssi,
+        snr,
+      }),
       sensors: {
         ...(state.sensors || {}),
         cycleId,

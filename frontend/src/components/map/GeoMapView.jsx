@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -45,9 +45,177 @@ function MapFollower({ center, follow }) {
   return null;
 }
 
+import { isValidGpsCoord } from '../../lib/normalize';
+
+const GOOGLE_MAPS_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+let googleMapsLoaderPromise = null;
+
+function loadGoogleMapsScript(apiKey) {
+  if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
+  if (window.google?.maps) return Promise.resolve(window.google.maps);
+  if (googleMapsLoaderPromise) return googleMapsLoaderPromise;
+  googleMapsLoaderPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-trinetra-gmaps="true"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.google.maps), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Google Maps failed to load')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+    script.async = true;
+    script.defer = true;
+    script.dataset.trinetraGmaps = 'true';
+    script.onload = () => (window.google?.maps ? resolve(window.google.maps) : reject(new Error('Google Maps unavailable')));
+    script.onerror = () => reject(new Error('Google Maps failed to load'));
+    document.head.appendChild(script);
+  });
+  return googleMapsLoaderPromise;
+}
+
+function GoogleMapCanvas({ center, roverPos, hasFix, trail, home, focusPoint, layers, follow, theme }) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const roverMarkerRef = useRef(null);
+  const homeMarkerRef = useRef(null);
+  const focusMarkerRef = useRef(null);
+  const polylineRef = useRef(null);
+  const circleRef = useRef(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    loadGoogleMapsScript(GOOGLE_MAPS_KEY)
+      .then((gmaps) => {
+        if (!active || !containerRef.current || mapRef.current) return;
+        mapRef.current = new gmaps.Map(containerRef.current, {
+          center: { lat: center[0], lng: center[1] },
+          zoom: 18,
+          mapTypeId: 'roadmap',
+          streetViewControl: false,
+          fullscreenControl: false,
+          mapTypeControl: true,
+        });
+        setReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !mapRef.current || !window.google?.maps) return;
+    const gmaps = window.google.maps;
+    const map = mapRef.current;
+    const accentHex = theme === 'light' ? '#0B749E' : '#4FB3D9';
+
+    if (follow && roverPos && isValidGpsCoord(roverPos.lat, roverPos.lon)) {
+      map.panTo({ lat: roverPos.lat, lng: roverPos.lon });
+    }
+
+    if (roverPos && isValidGpsCoord(roverPos.lat, roverPos.lon)) {
+      const pos = { lat: roverPos.lat, lng: roverPos.lon };
+      if (!roverMarkerRef.current) {
+        roverMarkerRef.current = new gmaps.Marker({
+          position: pos,
+          map,
+          title: 'TRINETRA-M Rover',
+          icon: {
+            path: gmaps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: 5,
+            rotation: roverPos.heading ?? 0,
+            fillColor: hasFix ? accentHex : '#7B8794',
+            fillOpacity: 1,
+            strokeColor: theme === 'light' ? '#FFFFFF' : '#0A0C0E',
+            strokeWeight: 1.5,
+          },
+        });
+      } else {
+        roverMarkerRef.current.setPosition(pos);
+        roverMarkerRef.current.setIcon({
+          path: gmaps.SymbolPath.FORWARD_CLOSED_ARROW,
+          scale: 5,
+          rotation: roverPos.heading ?? 0,
+          fillColor: hasFix ? accentHex : '#7B8794',
+          fillOpacity: 1,
+          strokeColor: theme === 'light' ? '#FFFFFF' : '#0A0C0E',
+          strokeWeight: 1.5,
+        });
+      }
+    }
+
+    const hdopRadiusM = roverPos?.hdop ? Math.max(2, roverPos.hdop * 5) : null;
+    if (roverPos && isValidGpsCoord(roverPos.lat, roverPos.lon) && hdopRadiusM) {
+      if (!circleRef.current) {
+        circleRef.current = new gmaps.Circle({
+          map,
+          center: { lat: roverPos.lat, lng: roverPos.lon },
+          radius: hdopRadiusM,
+          strokeColor: hasFix ? accentHex : '#7B8794',
+          strokeOpacity: 0.5,
+          strokeWeight: 1,
+          fillColor: hasFix ? accentHex : '#7B8794',
+          fillOpacity: 0.1,
+        });
+      } else {
+        circleRef.current.setCenter({ lat: roverPos.lat, lng: roverPos.lon });
+        circleRef.current.setRadius(hdopRadiusM);
+      }
+    }
+
+    if (home && isValidGpsCoord(home.lat, home.lon)) {
+      if (!homeMarkerRef.current) {
+        homeMarkerRef.current = new gmaps.Marker({
+          position: { lat: home.lat, lng: home.lon },
+          map,
+          title: 'Home',
+          label: 'H',
+        });
+      } else {
+        homeMarkerRef.current.setPosition({ lat: home.lat, lng: home.lon });
+      }
+    }
+
+    if (focusPoint && isValidGpsCoord(focusPoint.lat, focusPoint.lon)) {
+      if (!focusMarkerRef.current) {
+        focusMarkerRef.current = new gmaps.Marker({
+          position: { lat: focusPoint.lat, lng: focusPoint.lon },
+          map,
+          title: 'Capture',
+          label: 'C',
+        });
+      } else {
+        focusMarkerRef.current.setPosition({ lat: focusPoint.lat, lng: focusPoint.lon });
+      }
+    }
+
+    const path = layers.trail
+      ? trail.filter((p) => isValidGpsCoord(p.lat, p.lon)).map((p) => ({ lat: p.lat, lng: p.lon }))
+      : [];
+    if (path.length >= 2) {
+      if (!polylineRef.current) {
+        polylineRef.current = new gmaps.Polyline({
+          map,
+          path,
+          strokeColor: accentHex,
+          strokeOpacity: 0.85,
+          strokeWeight: 2,
+        });
+      } else {
+        polylineRef.current.setPath(path);
+      }
+    } else if (polylineRef.current) {
+      polylineRef.current.setPath([]);
+    }
+  }, [ready, roverPos, hasFix, trail, home, focusPoint, layers.trail, follow, theme]);
+
+  return <div ref={containerRef} className="h-full w-full" />;
+}
+
 /**
- * Leaflet geographic map with dark tile layer + flat-background offline fallback,
- * age-faded trail polyline segments, HDOP accuracy circle, and rotated rover arrow.
+ * Geographic map view: uses Google Maps when VITE_GOOGLE_MAPS_API_KEY is set,
+ * otherwise falls back cleanly to Leaflet / OpenStreetMap (no paid key required).
  */
 export default function GeoMapView({
   pose,
@@ -60,6 +228,18 @@ export default function GeoMapView({
 }) {
   const { theme } = useTheme();
   const [tileFailed, setTileFailed] = useState(false);
+  const [gmapsFailed, setGmapsFailed] = useState(false);
+
+  useEffect(() => {
+    if (!GOOGLE_MAPS_KEY) return undefined;
+    let active = true;
+    loadGoogleMapsScript(GOOGLE_MAPS_KEY).catch(() => {
+      if (active) setGmapsFailed(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const useGoogleMaps = Boolean(GOOGLE_MAPS_KEY) && !gmapsFailed;
 
   const tileUrl = theme === 'light' && !import.meta.env.VITE_MAP_TILE_URL
     ? MAP_TILE_URL_LIGHT
@@ -68,19 +248,17 @@ export default function GeoMapView({
   const borderHex = theme === 'light' ? '#FFFFFF' : '#0A0C0E';
 
   const activePos = useMemo(() => {
-    if (focusPoint) return [focusPoint.lat, focusPoint.lon];
-    if (pose?.lat !== null && pose?.lat !== undefined && pose?.lon !== null && pose?.lon !== undefined) {
-      return [pose.lat, pose.lon];
-    }
-    if (lastKnown) return [lastKnown.lat, lastKnown.lon];
-    if (home) return [home.lat, home.lon];
+    if (focusPoint && isValidGpsCoord(focusPoint.lat, focusPoint.lon)) return [focusPoint.lat, focusPoint.lon];
+    if (pose && isValidGpsCoord(pose.lat, pose.lon)) return [pose.lat, pose.lon];
+    if (lastKnown && isValidGpsCoord(lastKnown.lat, lastKnown.lon)) return [lastKnown.lat, lastKnown.lon];
+    if (home && isValidGpsCoord(home.lat, home.lon)) return [home.lat, home.lon];
     return [19.0760, 72.8777];
   }, [focusPoint, pose, lastKnown, home]);
 
   const roverPos =
-    pose?.lat !== null && pose?.lat !== undefined && pose?.lon !== null && pose?.lon !== undefined
+    pose && isValidGpsCoord(pose.lat, pose.lon)
       ? pose
-      : lastKnown;
+      : (lastKnown && isValidGpsCoord(lastKnown.lat, lastKnown.lon) ? lastKnown : null);
 
   // Group trail into 4 age buckets for crisp age-fading opacity
   const trailSegments = useMemo(() => {
@@ -119,12 +297,29 @@ export default function GeoMapView({
       <span className="crosshair-tick crosshair-bl" aria-hidden="true" />
       <span className="crosshair-tick crosshair-br" aria-hidden="true" />
 
-      {tileFailed && (
+      <div className="pointer-events-none absolute left-2 bottom-2 z-[450] border border-[var(--line)] bg-[var(--panel)]/90 px-2 py-0.5 font-mono text-[10px] text-[var(--muted)]">
+        {useGoogleMaps ? 'GOOGLE MAPS' : 'OSM / LEAFLET'}
+      </div>
+
+      {!useGoogleMaps && tileFailed && (
         <div className="pointer-events-none absolute right-2 top-2 z-[450] border border-[var(--line)] bg-[var(--panel)] px-2 py-1 font-mono text-[10px] text-[var(--muted)]">
           OFFLINE TILE FALLBACK
         </div>
       )}
 
+      {useGoogleMaps ? (
+        <GoogleMapCanvas
+          center={activePos}
+          roverPos={roverPos}
+          hasFix={Boolean(pose?.fix)}
+          trail={trail}
+          home={home}
+          focusPoint={focusPoint}
+          layers={layers}
+          follow={follow}
+          theme={theme}
+        />
+      ) : (
       <MapContainer
         center={activePos}
         zoom={18}
@@ -152,11 +347,11 @@ export default function GeoMapView({
           />
         ))}
 
-        {home && (
+        {home && isValidGpsCoord(home.lat, home.lon) && (
           <Marker position={[home.lat, home.lon]} icon={homeIcon} />
         )}
 
-        {focusPoint && (
+        {focusPoint && isValidGpsCoord(focusPoint.lat, focusPoint.lon) && (
           <Marker position={[focusPoint.lat, focusPoint.lon]} icon={focusIcon} />
         )}
 
@@ -177,6 +372,7 @@ export default function GeoMapView({
           <Marker position={[roverPos.lat, roverPos.lon]} icon={roverIcon} />
         )}
       </MapContainer>
+      )}
     </div>
   );
 }

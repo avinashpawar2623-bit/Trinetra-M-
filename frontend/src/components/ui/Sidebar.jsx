@@ -17,7 +17,7 @@ const NAV_ITEMS = [
   { to: '/images', label: 'Images', short: 'Images', hint: 'G I', icon: ImageIcon },
   { to: '/map', label: 'Localisation', short: 'Map', hint: 'G M', icon: Compass },
   { to: '/encoder', label: 'Encoder', short: 'Enc', hint: 'SOON', icon: Gauge },
-  { to: '/lora', label: 'LoRa Link', short: 'LoRa', hint: 'SOON', icon: Radio },
+  { to: '/lora', label: 'LoRa Link', short: 'LoRa', hint: 'G L', icon: Radio },
   { to: '/events', label: 'Event log', short: 'Events', hint: 'G E', icon: ScrollText },
 ];
 
