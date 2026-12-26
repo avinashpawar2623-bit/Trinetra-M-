@@ -26,11 +26,10 @@ export const AUTONOMY_ENABLED = import.meta.env.VITE_ENABLE_AUTONOMY === 'true';
 const API_BASE = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL || '');
 export const API_BASE_URL = API_BASE;
 /**
- * Absolute URL for the Express backend health endpoint, or null when
- * VITE_API_BASE_URL is not set. Components MUST check for null before fetching —
- * a relative '/api/health' would hit Vercel and return 404.
+ * URL for the Express backend health endpoint. Uses relative '/api/health'
+ * when VITE_API_BASE_URL is not set (same-origin Vercel deployment / Vite proxy).
  */
-export const API_HEALTH_URL = API_BASE ? resolveApiUrl('api/health', API_BASE) : null;
+export const API_HEALTH_URL = resolveApiUrl('api/health', API_BASE);
 
 // ---- Raspberry Pi FastAPI backend (initial defaults; live URL via piConnection.js) ----
 /** Base HTTP URL for the Pi FastAPI (GET /sensors, POST /control, etc.). */
@@ -120,12 +119,10 @@ export const GAS_THRESHOLDS = {
 export const CAMERA_ASPECT_RATIO = '4/3';
 /**
  * Backend proxy endpoint for the MJPEG stream.
- * Only resolved when VITE_API_BASE_URL is configured (or in dev where Vite proxies /api).
- * Never falls back to /api/camera/stream on Vercel production deployments.
+ * Uses relative '/api/camera/stream' when VITE_API_BASE_URL is not set
+ * (same-origin Vercel deployment / Vite proxy).
  */
-export const CAMERA_PROXY_PATH = API_BASE
-  ? resolveApiUrl('api/camera/stream', API_BASE)
-  : (import.meta.env.DEV ? '/api/camera/stream' : null);
+export const CAMERA_PROXY_PATH = resolveApiUrl('api/camera/stream', API_BASE);
 
 export const FORCE_CAMERA_PROXY = import.meta.env.VITE_FORCE_CAMERA_PROXY === 'true';
 
