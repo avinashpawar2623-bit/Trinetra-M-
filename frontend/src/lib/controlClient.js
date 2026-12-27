@@ -156,8 +156,8 @@ export function sendArmCommand(command) {
   if (!canControlRover(role)) return;
   const stop = command?.base === 0 && command?.arm === 0 && command?.wrist === 0
     && command?.clawJ === 0 && command?.claw === 0 && command?.rot === 0;
-  // Priority puts the stop next, but do not abort the move already in flight.
-  // Aborting it is why a shoulder press never reached the ESP32.
+  // Submit immediately so quick taps/clicks are never dropped while waiting on
+  // /setmode; noteControlActivity() refreshes ONLINE mode in parallel.
   if (stop || command?.reset === true) {
     armEpoch += 1;
     armGate.submit(
@@ -167,13 +167,13 @@ export function sendArmCommand(command) {
     publish();
     return;
   }
-  const epoch = armEpoch;
-  afterOnline(epoch, () => armEpoch, () => {
-    armGate.submit(
-      { path: '/arm_control', body: command },
-      { priority: false, abort: false },
-    );
-  });
+  armEpoch += 1;
+  void Promise.resolve(noteControlActivity()).catch(() => {});
+  armGate.submit(
+    { path: '/arm_control', body: command },
+    { priority: false, abort: false },
+  );
+  publish();
 }
 
 export function sendModeCommand(mode) {
