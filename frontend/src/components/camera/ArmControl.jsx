@@ -102,15 +102,23 @@ function ArmBtn({ label, Icon, keyHint, held, disabled, onPress, onRelease }) {
   const ref = useRef(null);
 
   function pointerDown(e) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on unsupported devices
+    }
     onPress?.();
   }
 
   function pointerUp(e) {
-    if (ref.current?.hasPointerCapture?.(e.pointerId)) {
-      ref.current.releasePointerCapture(e.pointerId);
+    try {
+      if (ref.current?.hasPointerCapture?.(e.pointerId)) {
+        ref.current.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
     }
     onRelease?.();
   }
@@ -125,6 +133,7 @@ function ArmBtn({ label, Icon, keyHint, held, disabled, onPress, onRelease }) {
       onPointerDown={pointerDown}
       onPointerUp={pointerUp}
       onPointerCancel={pointerUp}
+      onLostPointerCapture={pointerUp}
       onContextMenu={(e) => e.preventDefault()}
       className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[2px] border px-2 py-1 font-mono text-[11px] font-medium select-none touch-none ${
         held
@@ -218,8 +227,13 @@ export default function ArmControl({ disabled = false, armSpeed = 5 }) {
   }
 
   function stopHold(id) {
-    if (id) activeRef.current.delete(id);
-    else activeRef.current.clear();
+    if (id) {
+      if (!activeRef.current.has(id)) return;
+      activeRef.current.delete(id);
+    } else {
+      if (activeRef.current.size === 0) return;
+      activeRef.current.clear();
+    }
     publish();
   }
 
